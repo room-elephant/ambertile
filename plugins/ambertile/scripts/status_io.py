@@ -75,7 +75,7 @@ def read_pins(data_dir):
             try:
                 pins[kind][sid] = int(float(when))
             except (TypeError, ValueError, OverflowError):
-                pass
+                pass    # one bad entry costs only its own pin
     return pins
 
 
@@ -123,7 +123,7 @@ def atomic_write_text(path, text):
         try:
             os.unlink(tmp)
         except OSError:
-            pass
+            pass    # the first error is the one to report
         raise
 
 
@@ -162,7 +162,7 @@ def delete_leftovers(folder):
             if time.time() - os.path.getmtime(path) > LEFTOVER_SECONDS:
                 os.unlink(path)
         except OSError:
-            pass
+            pass    # another rebuild deleted it, or the next one will
 
 
 def output(args, timeout, **kw):

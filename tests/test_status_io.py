@@ -224,8 +224,8 @@ for _ in range(20):
     def holder(self):
         """A process that has the lock."""
         p = subprocess.Popen(
-            [sys.executable, "-c", "import sys, time, status_io\n"
-             "with status_io.record_lock(sys.argv[1]):\n    print(flush=True)\n    time.sleep(60)",
+            [sys.executable, "-c", ("import sys, time, status_io\n"
+                                    "with status_io.record_lock(sys.argv[1]):\n    print(flush=True)\n    time.sleep(60)"),
              self.path], stdout=subprocess.PIPE, env=dict(os.environ, PYTHONPATH=SCRIPTS))
         self.addCleanup(p.stdout.close)
         self.addCleanup(p.wait)
