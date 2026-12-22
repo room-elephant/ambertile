@@ -1,0 +1,112 @@
+#!/usr/bin/perl
+# Claude Code runs this as its statusLine command, once usage is turned on in the app's Settings.
+#
+# It saves the 5-hour and 7-day limits for the menu bar app, then becomes the
+# status line command that was configured before, if there was one. Using exec means
+# that command's output, exit code and signals reach Claude Code directly. The save
+# runs in a child process, so it can neither delay nor break the status line.
+use strict;
+use warnings;
+
+my $dir = "$ENV{HOME}/.claude/ambertile-usage";
+
+binmode STDIN;
+my $payload = '';
+while (sysread(STDIN, $payload, 65536, length $payload)) { }
+
+my $chained = chained_command();
+if (!defined $chained) {
+    eval { save() };
+    exit 0;
+}
+
+pipe(my $reader, my $writer) or run($chained);
+my $pid = fork;
+if (defined $pid && $pid == 0) {
+    close $reader;
+    # Release Claude Code's pipes, so it does not wait for this process.
+    open(STDIN,  '<', '/dev/null');
+    open(STDOUT, '>', '/dev/null');
+    open(STDERR, '>', '/dev/null');
+    $SIG{PIPE} = 'IGNORE';
+    my $sent = 0;
+    while ($sent < length $payload) {
+        my $count = syswrite($writer, $payload, length($payload) - $sent, $sent);
+        last unless defined $count;
+        $sent += $count;
+    }
+    close $writer;
+    eval { save() };
+    exit 0;
+}
+close $writer;
+open(STDIN, '<&', $reader);
+run($chained);
+
+sub run {
+    my ($command) = @_;
+    no warnings 'exec';
+    exec('/bin/sh', '-c', $command);
+    exit 127;
+}
+
+sub chained_command {
+    open(my $file, '<', "$dir/chained-command") or return undef;
+    local $/;
+    my $command = <$file>;
+    return undef unless defined $command && $command =~ /\S/;
+    return undef if $command =~ m{ambertile-usage/statusline-bridge};    # never call ourselves
+    return $command;
+}
+
+sub save {
+    require JSON::PP;
+    local $SIG{__WARN__} = sub { };
+    my $data = JSON::PP::decode_json($payload);
+    my $id = $data->{session_id};
+    # The id becomes a file name.
+    return unless defined $id && !ref $id && $id =~ /\A[A-Za-z0-9_-]{1,128}\z/;
+
+    my $limits = $data->{rate_limits};
+    return unless ref $limits eq 'HASH';
+    my %out;
+    for my $name (qw(five_hour seven_day)) {
+        my $window = $limits->{$name};
+        next unless ref $window eq 'HASH';
+        my %numbers = map { $_ => $window->{$_} + 0 }
+            grep { defined $window->{$_} && !ref $window->{$_} && $window->{$_} =~ /\A-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?\z/ }
+            qw(used_percentage resets_at);
+        next unless defined $numbers{used_percentage} && defined $numbers{resets_at};
+        $out{$name} = \%numbers;
+    }
+    return unless %out;
+
+    # An idle session saves the numbers of its last reply again at every refresh, so the time of saving says
+    # nothing. Only a reply adds to the session's API time, so that tells when it last heard. After /clear,
+    # a new session has the numbers of the one before it and an API time of 0. Then "heard" is left out.
+    my $file_name = "$dir/sessions/$id.json";
+    my $total = ref $data->{cost} eq 'HASH' ? $data->{cost}{total_api_duration_ms} : undef;
+    if (defined $total && !ref $total && $total =~ /\A\d+(?:\.\d+)?\z/) {
+        my $api = $out{api_ms} = int $total;
+        my $before = -e $file_name ? eval {
+            open(my $old, '<', $file_name) or die;
+            local $/;
+            JSON::PP::decode_json(scalar <$old>);
+        } : { api_ms => 0 };
+        my $was = ref $before eq 'HASH' ? $before->{api_ms} : undef;
+        if (defined $was && $api > $was) {
+            $out{heard} = time;
+        } elsif (defined $was && $api == $was && defined $before->{heard}) {
+            $out{heard} = $before->{heard} + 0;
+        }
+    }
+
+    umask 077;
+    mkdir $dir;
+    mkdir "$dir/sessions";
+    my $temp = "$dir/sessions/.$id.$$.tmp";
+    open(my $file, '>', $temp) or return;
+    my $ok = print {$file} JSON::PP->new->canonical->encode(\%out);
+    $ok = close($file) && $ok;
+    unlink $temp unless $ok && rename($temp, $file_name);
+}

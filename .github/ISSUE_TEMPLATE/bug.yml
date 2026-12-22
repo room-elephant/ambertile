@@ -1,0 +1,31 @@
+name: Bug
+description: Something is wrong or doesn't work
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The guide has a section for [when something doesn't work](https://github.com/room-elephant/ambertile/blob/main/docs/guide.md#when-something-doesnt-work).
+        **Leave out anything private.** The files in `~/.claude/ambertile-data` hold parts of your prompts.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what the card showed, and what you expected.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Of macOS, Claude Code and the plugin.
+      placeholder: macOS 26.1, Claude Code 2.1.351, Ambertile 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: ["The app", "The page in a browser", "Both", "Something else"]
+    validations:
+      required: true

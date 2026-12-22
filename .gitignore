@@ -1,0 +1,6 @@
+# Python bytecode — never track compiled caches
+__pycache__/
+*.pyc
+
+# JetBrains IDE config — local to each machine
+.idea/

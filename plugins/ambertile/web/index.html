@@ -1,0 +1,1444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ambertile</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" id="icon" href="data:,">
+<!-- No external resources by design: opening this page makes zero network requests. -->
+<!-- IntelliJ can't see the classes that the script adds, nor the custom properties it sets. -->
+<!--suppress CssUnusedSymbol, CssUnresolvedCustomProperty -->
+<style>
+  /* Amber always means that a session needs the user, so no repo's colours include it. */
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f1f0ed, #141416);
+    --card: light-dark(#ffffff, #1e1e21);
+    --ink: light-dark(#17171a, #f3f2ef);
+    --soft: light-dark(#5d5c61, #aaa9ae);
+    --line: light-dark(#e2e0db, #303035);
+    --amber: #ffbe1a;
+    --asked: light-dark(#ffe9b3, #4f3c0c);
+    --on-amber: #17171a;
+    --on-amber-soft: #4c3800;
+    --page: 1280px;
+    --gutter: clamp(16px, 4vw, 40px);
+    /* Futura and Avenir Next come with macOS. */
+    --display: Futura, "Avenir Next", "Century Gothic", sans-serif;
+    --sans: "Avenir Next", system-ui, "Helvetica Neue", sans-serif;
+    /* The bare `monospace` keyword is Courier on macOS, so name its better faces. */
+    --mono: ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 500 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: var(--page); margin: 0 auto; padding: 0 var(--gutter); }
+  /* Only for screen readers. */
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; }
+
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+    padding-block: 12px; font-size: 13px; color: var(--soft); }
+  .bar strong { font: 700 15px/1.3 var(--display); color: var(--ink); }
+  .bar input { margin-left: auto; width: 220px; }
+
+  /* What needs the user and the long lists on one side, what is at work on the other. */
+  main.wrap { display: flex; align-items: flex-start; gap: 36px; padding-block: 24px 72px; }
+  .lists { flex: 1; }
+  .side { flex: 0 0 360px; }
+  .side:not(:has(> section:not([hidden]))) { display: none; }
+  .top { margin-bottom: 20px; }
+  h1 { margin: 0; font: 700 clamp(30px, 3.6vw, 44px)/1.1 var(--display); letter-spacing: -.02em; }
+  .sub { margin: 8px 0 0; font-size: 17px; color: var(--soft); }
+  h2 { margin: 0 0 4px; font: 700 19px/1.2 var(--display); }
+  h2 span { color: var(--soft); font-weight: 500; }
+  h2 .about { font: 500 13px var(--sans); margin-left: 8px; }
+  .lists > section { margin-top: 32px; }
+
+  /* Artwork: square tiles in the repo's colour, each with one shape turned by quarters. */
+  .art { flex: none; display: grid; overflow: hidden; background: var(--pale);
+    --pale: color-mix(in srgb, var(--c) 20%, var(--card)); }
+  .tile { position: relative; overflow: hidden; rotate: var(--turn); }
+  .tile::before { content: ""; position: absolute; inset: 0; background: var(--c); }
+  .quarter::before { border-radius: 100% 0 0 0; }
+  .leaf::before { border-radius: 100% 0 100% 0; }
+  .half::before { border-radius: 999px 999px 0 0; top: 50%; transform-origin: 50% 0; }
+  .dot::before { border-radius: 50%; inset: 20%; }
+  .wedge::before { clip-path: polygon(0 0, 100% 100%, 0 100%); }
+  /* The script turns a few at a time. Moving them all, always, took half a processor core. */
+  .moving::before { rotate: var(--spin); transition: rotate .6s cubic-bezier(.7, 0, .2, 1); }
+  .badge { width: 30px; height: 30px; border-radius: 6px; grid: repeat(2, 15px) / repeat(2, 15px); }
+
+  .row { display: flex; gap: 12px; overflow-wrap: anywhere; }
+  .body { flex: 1; }
+  .name { margin: 0; font: 700 15px/1.3 var(--display); }
+  .name.none { color: var(--soft); font-weight: 500; }
+  .note { margin-left: 8px; padding: 1px 8px; border-radius: 99px; color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    font: 600 12px/18px var(--sans); white-space: nowrap; }
+  .id { margin-left: 6px; font: 12px var(--mono); color: var(--soft); }
+  .line { margin: 1px 0 0; font-size: 13px; color: var(--soft);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .failure, .expiry { margin: 1px 0 0; font-size: 14px; font-weight: 700; }
+  .since { position: relative; flex: none; font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; }
+
+  /* After the time, where the app has its pin. A row with one is a little wider there. */
+  .pin-mark { margin-left: 4px; }
+  .list .since:has(> .pin-mark) { width: auto; min-width: 50px; }
+  .pin-mark svg, .pin svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.1;
+    stroke-linecap: round; stroke-linejoin: round; }
+  .pin-mark svg { translate: 0 1px; }
+  .pin-mark svg, .pin.on svg { fill: currentColor; }
+
+  /* Where a session is, alike on every card. */
+  .where { font-size: 13px; line-height: 19px; color: var(--soft); }
+  .repo { font-size: 14px; font-weight: 700; color: var(--ink); }
+  .origin::before { content: "\00b7"; margin: 0 4px; }
+  .at { display: flex; align-items: baseline; gap: 5px; }
+  .at svg { flex: none; width: 12px; height: 12px; translate: 0 1.5px; fill: none;
+    stroke: var(--soft); stroke-width: 1.4; stroke-linejoin: round; }
+  .branch, .worktree { font: 12px/19px var(--mono); color: var(--ink); }
+
+  /* Subagents and commands at work, alike: a command is the one thing an idle session can
+     still be doing, so it has to be seen, and a subagent is the same kind of thing. */
+  .tasks { display: grid; gap: 4px; margin: 5px 0 0; padding: 0; list-style: none;
+    font-size: 13px; font-weight: 600; line-height: 18px; }
+  /* The mark says which it is: a tile for a subagent, a cursor for a command. */
+  .tasks li { position: relative; display: flex; align-items: flex-start; gap: 9px; }
+  .tasks .art { width: 12px; height: 12px; margin-top: 3px; background: none; }
+  /* They all turn each time, in three waves. */
+  .tasks li:nth-child(3n + 2) .tile::before { transition-delay: .3s; }
+  .tasks li:nth-child(3n) .tile::before { transition-delay: .6s; }
+  /* A command gets a terminal's cursor, not a tile: the mosaic stands for a Claude, which a
+     command isn't. Its blink still says that the work goes on. */
+  .tasks .cursor { flex: none; width: 12px; height: 18px; }
+  /* The script blinks it: a CSS animation made Chrome draw every frame, for 2% of a core each. */
+  .tasks .cursor::before { content: ""; display: block; width: 7px; height: 14px; margin: 2px 2.5px;
+    background: var(--ink); }
+  .blink-off .tasks .cursor::before { visibility: hidden; }
+
+  /* The ones that need the user: what they ask is the largest thing on the card, and only
+     they have a mosaic of more than a badge. */
+  #needs { display: grid; gap: 14px; --cols: 3; --mosaic: calc(var(--cols) * 44px); }
+  #needs .row { position: relative; gap: 0; padding-right: var(--mosaic); border-radius: 12px; overflow: hidden; background: var(--card); }
+  #needs .body { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; }
+  #needs .head { display: flex; flex-wrap: wrap; align-items: center;
+    justify-content: space-between; gap: 6px 12px; }
+  .due { padding: 3px 11px; border-radius: 99px; font-weight: 700;
+    background: var(--asked); color: var(--ink); }
+  .ask { margin: 0; font: 700 25px/1.25 var(--display); letter-spacing: -.01em; text-wrap: balance; }
+  #needs .line { margin: 0; font-size: 14px; white-space: normal; display: -webkit-box;
+    -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  #needs .tasks { margin: 0; font-size: 14px; }
+  #needs .where { margin-top: auto; }
+  /* As tall as the card, without adding to its height. WebKit ignores `contain: size` here. */
+  .mosaic { position: absolute; inset: 0 0 0 auto; width: var(--mosaic);
+    grid: auto-flow 44px / repeat(var(--cols), 44px); }
+  #needs .waiting { background: var(--amber); color: var(--on-amber);
+    --ink: var(--on-amber); --soft: var(--on-amber-soft); }
+  #needs .waiting .since { background: var(--on-amber); color: var(--amber); }
+  #needs .waiting .tasks .art { --c: var(--on-amber) !important; }
+
+  /* Idle and ended: a line each, with the place in a column of its own. */
+  .list .row { align-items: center; gap: 14px; padding: 11px 0; }
+  .list .row + .row, .slim .row + .row { border-top: 1px solid var(--line); }
+  .list .body { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+  .list .what { flex: 1 1 220px; }
+  .list .where { flex: 0 1 220px; }
+  .list .since { width: 50px; text-align: right; white-space: nowrap; }
+  .ended .badge { filter: grayscale(1); opacity: .6; transition: filter .25s, opacity .25s; }
+  .ended:hover .badge, .ended:focus-within .badge { filter: none; opacity: 1; }
+
+  #running-section { padding: 18px 20px 6px; border-radius: 12px; background: var(--card); }
+  #left-section { padding: 28px 20px 0; }
+  #left-section .about { display: block; margin: 4px 0 0; }
+  .slim .row { padding: 13px 0; }
+  /* Only the title is cut: the id and the note tell two sessions with the same one apart. */
+  #running .name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  #running .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    overflow: hidden; }
+  #running .id, #running .note { margin-left: 0; }
+  .step { margin: 2px 0 0; font-size: 14px; display: -webkit-box; -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2; overflow: hidden; }
+  .step:empty { display: none; }
+  .foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
+    margin-top: 6px; }
+  #left .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  #left .due { padding: 1px 9px; }
+  #left .ask { margin-top: 3px; font: 600 14px/1.4 var(--sans); letter-spacing: 0;
+    text-wrap: wrap; }
+  #left .where { margin-top: 5px; }
+
+  button, input { font: 600 13px var(--sans); color: var(--ink); background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; min-height: 40px; padding: 5px 13px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--ink); }
+  input::placeholder { color: var(--soft); opacity: 1; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .copies { display: flex; flex-wrap: wrap; gap: 0 10px; }
+  .copy { min-height: 32px; padding: 0; border: 0; background: none; white-space: nowrap;
+    text-decoration: underline; text-underline-offset: 3px; }
+  .copy:hover { text-decoration-thickness: 2px; }
+  #older { width: 100%; min-height: 48px; padding: 0 0 0 44px; border: 0; border-radius: 0;
+    border-top: 1px solid var(--line); background: none; font-size: 14px; text-align: left; }
+  #older:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .empty { color: var(--soft); margin: 32px 0 0; font-size: 18px; }
+
+  /* One column. The script puts the sections in it, in the order of the screen. */
+  @media (max-width: 960px) {
+    main.wrap { flex-direction: column; align-items: stretch; gap: 28px; padding-top: 12px; }
+    .lists, .side { display: none; }
+    #left-section { padding: 0; }
+    .empty { margin: 0; }
+    .list .row { align-items: flex-start; }
+  }
+  @media (max-width: 600px) {
+    .bar { gap: 8px 10px; }
+    .bar input { order: 1; width: 100%; font-size: 16px; }
+    #needs { --cols: 1; }
+    #needs .body { padding: 16px 18px; }
+    .ask { font-size: 21px; }
+  }
+  /* Colours of the user's own, which leave out backgrounds: the cards get an edge instead. */
+  @media (forced-colors: active) {
+    #needs .row, #running-section, .due, .note { border: 1px solid; }
+    .art, .tasks .cursor { forced-color-adjust: none; }
+  }
+  /* The macOS app's panel and window. The same sessions, in the system's font and colours. */
+  :root.app {
+    --bg: light-dark(#f5f5f7, #1f1f22);
+    --card: light-dark(#ffffff, #2a2a2e);
+    --ink: light-dark(#1d1d1f, #f3f3f5);
+    --soft: light-dark(#5f5f65, #adadb3);
+    --line: light-dark(#e2e2e6, #35353a);
+    --edge: light-dark(rgb(0 0 0 / .18), rgb(255 255 255 / .18));
+    --fill: light-dark(rgb(0 0 0 / .07), rgb(255 255 255 / .11));
+    --sans: -apple-system, system-ui, sans-serif;
+    --display: var(--sans);
+    --five_hour: light-dark(#1597a5, #3cc4d4);
+    --seven_day: light-dark(#8257cf, #ab8cf2);
+    --usage_credits: light-dark(#6a9a1f, #a6d65c);
+    --high: light-dark(#e0281e, #ff5a50);
+  }
+  .app body { font: 400 13px/1.4 var(--sans); cursor: default; }
+  .app .art { --pale: color-mix(in srgb, var(--c) 20%, light-dark(#ffffff, #1e1e21)); }
+  .app h1 { font-size: 17px; line-height: 22px; letter-spacing: -.01em; }
+  .app h2 { margin: 0; padding: 0 8px 2px; font: 700 13px/18px var(--sans); }
+  .app h2 .about, .panel #left-section .about { display: inline; margin: 0 0 0 4px; font-size: 12px; font-weight: 400; }
+  .app .top { margin: 0; }
+  .app .sub, .app .empty { margin: 0; font-size: 13px; line-height: 19px; }
+  .app .name { font: 600 13px/1.35 var(--sans); }
+  .app .name.none { font-weight: 400; }
+  .app .id { font-size: 11px; }
+  .app .note { padding: 1px 7px; font: 600 11px/1.4 var(--sans); background: var(--fill); }
+  .app .step, .app .line { margin: 0; font-size: 12.5px; line-height: 17px; white-space: normal;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .app .step:empty { display: none; }
+  .app .failure, .app .expiry, .app .told { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.35; }
+  .app .told { font-size: 12px; line-height: 17px; }
+  .app .told:empty { display: none; }
+  .app .tasks { margin: 0; gap: 2px; font-size: 12px; font-weight: 500; line-height: 17px; }
+  .app .tasks li { gap: 7px; }
+  .app .tasks .art { width: 10px; height: 10px; }
+  .app .tasks .cursor { width: 10px; height: 16px; }
+  .app .tasks .cursor::before { width: 6px; height: 12px; margin: 2px; }
+  .app .where { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 12px; line-height: 17px; }
+  .app .repo { font-size: 12px; font-weight: 600; }
+  .app .at { gap: 4px; }
+  .app .at svg { width: 11px; height: 11px; stroke: currentColor; }
+  .app .branch, .app .worktree { font: 11px/17px var(--mono); color: inherit; }
+  .app .copies { gap: 6px; margin-top: 3px; }
+  .app .copy { min-height: 24px; padding: 0 7px; border-radius: 6px; background: var(--fill);
+    font: 500 12px var(--sans); text-decoration: none; }
+  .app .copy:hover { background: color-mix(in srgb, var(--ink) 16%, transparent); }
+  .app .copy.sure { background: var(--ink); color: var(--bg); }
+
+  /* A session with a tab to go to is one large button. Pointing at it shows an arrow, which must
+     never move anything: it has its own space, in the same corner of every session. */
+  .app .row { gap: 10px; padding: 7px 8px; border-radius: 8px; }
+  .app button.row { width: 100%; min-height: 0; border: 0; background: none; color: var(--ink);
+    font: inherit; text-align: left; cursor: default; }
+  .app button.row:is(:hover, :focus-visible, .opening, .missed), .app .held:hover > button.row { background: var(--fill); }
+  .app button.row:focus-visible { outline-offset: -2px; }
+  .go { flex: none; height: 17px; color: var(--ink); visibility: hidden; }
+  .go svg { display: block; width: 12px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6;
+    stroke-linecap: round; stroke-linejoin: round; }
+  button.row:is(:hover, :focus-visible, .opening) .go { visibility: visible; }
+  /* A button can't be inside another, so the pin lies over the session, above the arrow. The time is where it always
+     was, and makes room only while the pin shows: slid aside, so that nothing else on the session moves. */
+  .held { position: relative; --right: 2px; --top: 4px; }
+  .pin { position: absolute; right: var(--right); top: var(--top); display: grid; place-items: center;
+    width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: none;
+    color: var(--ink); opacity: 0; cursor: default; }
+  .pin { transition: opacity .2s; }
+  .held:hover > .pin, .pin:is(.on, :focus-visible) { opacity: 1; }
+  .held :is(.facts > .end, .head > .since) { transition: translate .2s ease; }
+  .held:is(:hover, :has(> .pin:is(.on, :focus-visible))) :is(.facts > .end, .head > .since) { translate: -18px 0; }
+  @media (prefers-reduced-motion: reduce) { .pin, .held :is(.facts > .end, .head > .since) { transition: none; } }
+  .pin:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+  .held:has(> .waiting) > .pin { color: var(--on-amber); }
+  .app .badge { width: 26px; height: 26px; grid: repeat(2, 13px) / repeat(2, 13px); }
+  /* Wide enough for the time to slide aside, beside a title that fills its line. */
+  .facts { position: relative; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 18px; }
+  .facts .what { display: contents; }
+  .facts > *, .facts .what > * { grid-column: 1 / -1; }
+  .facts .what > .name { grid-area: 1 / 1; }
+  .facts > .end { grid-area: 1 / 2; font-size: 12px; line-height: 18px; }
+  .facts .since { font-size: inherit; }
+  .facts > .where { order: 1; }
+  .facts > .go { position: absolute; right: 0; bottom: 0; }
+  button.row .facts > .where { padding-right: 14px; }
+  .facts > .copies { order: 2; }
+
+  .app #needs { gap: 8px; --cols: 1; --mosaic: 42px; }
+  #needs .held { --right: calc(var(--mosaic) + 7px); --top: 8px; }
+  .app #needs .row { padding: 0 var(--mosaic) 0 0; border-radius: 10px;
+    background: var(--card); box-shadow: 0 0 0 .5px var(--edge); }
+  .app #needs .row.waiting { background: var(--amber); box-shadow: none; }
+  /* Shaded like any other row, on the colour it has. An outline is only for the keyboard. */
+  .app #needs button.row:is(:hover, :focus-visible, .opening), .app #needs .held:hover > button.row {
+    background: color-mix(in srgb, var(--ink) 8%, var(--card)); }
+  .app #needs button.row.waiting:is(:hover, :focus-visible, .opening), .app #needs .held:hover > button.row.waiting {
+    background: color-mix(in srgb, var(--ink) 8%, var(--amber)); }
+  .app #needs .body { gap: 5px; padding: 11px 13px; }
+  .app #needs .head { flex-wrap: nowrap; align-items: flex-start; gap: 18px; }
+  .app #needs .due { padding: 2px 8px; font-size: 11px; line-height: 15px; font-weight: 600; }
+  .app #needs .ask { font: 700 15px/1.25 var(--sans); letter-spacing: -.01em; text-wrap: pretty; }
+  .app #needs .line { font-size: 12px; line-height: 1.4; }
+  .app #needs .tasks { font-size: 12px; }
+  .app #needs .foot { gap: 2px; margin-top: auto; }
+  .app #left .ask { margin: 0; font: 600 13px/1.35 var(--sans); }
+  .app #left .where { margin: 0; }
+
+  /* How much of Claude's limits is used. Never amber, which says that a session needs the user. */
+  #usage-button { display: flex; align-items: center; justify-content: center; gap: 4px; width: auto; padding: 0 5px; color: var(--ink); }
+  #usage-button[aria-expanded="true"] { background: var(--fill); }
+  #usage-button svg { width: 18px; height: 18px; }
+  .ring circle { fill: none; stroke-linecap: butt; }
+  .ring .track { stroke: light-dark(rgb(128 128 128 / .35), rgb(128 128 128 / .5)); }
+  .ring text { font: 700 7.5px var(--sans); fill: var(--ink); stroke: none; text-anchor: middle; }
+  .ring .long { font-size: 5.5px; }
+  .ring .reset { opacity: .5; }
+  #usage { flex: none; display: flex; align-items: center; gap: 18px; margin: 0 12px 12px; padding: 14px 16px;
+    border-radius: 10px; background: var(--card); box-shadow: 0 0 0 .5px var(--edge); }
+  #usage .ring { flex: none; width: 94px; height: 94px; }
+  #limits { flex: 1; display: grid; gap: 10px; min-width: 0; }
+  .limit { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; font-weight: 600; }
+  .limit i { width: 8px; height: 8px; border-radius: 50%; background: var(--used); }
+  .limit span { flex: 1; }
+  .limit b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  #limits p { margin: 0; padding-left: 14px; font-size: 12px; line-height: 16px; color: var(--soft); }
+  #limits .ends { font-weight: 600; color: var(--ink); }
+  .window .top { display: flex; align-items: center; flex-wrap: wrap; }
+  .window .top h1 { flex: 1; }
+  .window .top .sub { flex-basis: 100%; }
+  .window #usage-button { margin: 0 10px 14px 0; }
+  .window #usage { margin: 0 0 12px; padding: 16px 20px; border-radius: 12px; }
+  #usage[hidden], #usage-button[hidden] { display: none; }
+
+  .panel body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  .panel .bar, .window .bar, .panel #older, .panel #kept { display: none; }
+  .panel-top { flex: none; display: flex; align-items: center; gap: 2px; padding: 12px 10px 10px 18px; }
+  .panel-top h1 { flex: 1; }
+  .icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; min-height: 0;
+    padding: 0; border: 0; border-radius: 7px; background: none; color: var(--soft); cursor: default; }
+  .icon:hover { background: var(--fill); }
+  .icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.15;
+    stroke-linecap: round; stroke-linejoin: round; }
+  .panel-find { flex: none; padding: 0 12px 12px; }
+  .panel-find input { width: 100%; min-height: 28px; height: 28px; padding: 0 10px; border: 0;
+    background: var(--fill); font: 13px var(--sans); }
+  .panel #updated { flex: none; padding: 0 18px 10px; font-size: 12px; line-height: 1.4; color: var(--soft); }
+  /* Its own width, not its content's: with a margin of `auto` it shrank, and moved sideways when Ended was folded. */
+  .panel main.wrap { position: relative; flex: 1; display: flex; flex-direction: column; gap: 14px;
+    min-height: 0; max-width: none; margin: 0; padding: 0 0 12px; overflow-y: auto; }
+  .panel main > * { flex: none; }
+  .panel :is(#running-section, #idle-section, #left-section, #pinned-section, #ended-section) { padding: 0 8px;
+    border-radius: 0; background: none; }
+  .panel #needed { padding: 0 12px; }
+  .panel #needed:not(:has(#needs:not([hidden]), #summary:not([hidden]))) { display: none; }
+  .panel #summary { padding: 0 6px 2px; }
+  .panel #no-match { padding: 0 18px 2px; }
+  #fold { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 0 8px;
+    border: 0; background: none; font: inherit; cursor: default; }
+  #fold:hover { background: var(--fill); }
+  #fold svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 2; }
+  #fold[aria-expanded="true"] svg { rotate: 90deg; }
+  .panel #ended-section h2 { padding: 0; }
+
+  .window main.wrap { max-width: none; gap: 28px; padding: 24px 24px 28px 22px; }
+  .window .lists > section { margin-top: 26px; }
+  .window h1 { margin: 0 10px 14px; font-size: 30px; line-height: 1.15; letter-spacing: -.02em; }
+  .window h2 { padding: 0 10px 4px; font-size: 15px; }
+  .window .sub, .window .empty { margin: 0 10px; font-size: 15px; }
+  .window .empty { margin-top: 24px; }
+  .window #running-section { padding: 14px 8px 8px; box-shadow: 0 0 0 .5px var(--edge); }
+  .window #left-section { padding: 22px 8px 0; }
+  .window :is(#running-section, #left-section) h2 { padding: 0 8px 4px; }
+  .window #left-section .about { display: block; margin: 0; }
+  .window #needs { gap: 12px; --cols: 3; --mosaic: 132px; }
+  .window #needs .held { --right: calc(var(--mosaic) + 14px); --top: 13px; }
+  .window #needs .row { border-radius: 12px; }
+  .window #needs .body { gap: 10px; padding: 16px 20px; }
+  .window #needs .name { font-size: 14px; }
+  .window #needs .due { font-size: 12px; }
+  .window #needs .ask { font-size: 21px; }
+  .window #needs .line { font-size: 13px; }
+  .window #needs .where { flex-direction: column; gap: 1px; }
+  .window #older { min-height: 36px; padding: 0 10px 0 50px; border: 0; font: 500 13px var(--sans); }
+  @media (max-width: 960px) {
+    .window main.wrap { padding: 18px 12px 20px; }
+    .window h1 { font-size: 24px; }
+    .window #left-section { padding: 0; }
+    .window #needs { --cols: 1; --mosaic: 44px; }
+    .window #needs .held { --right: calc(var(--mosaic) + 9px); --top: 10px; }
+    .window #needs .body { padding: 13px 15px; }
+    .window #needs .ask { font-size: 18px; }
+  }
+  /* With room for it, idle and ended ones have a column for each thing. */
+  @media (min-width: 961px) {
+    .window .wide .row { align-items: center; gap: 12px; padding: 9px 10px; }
+    .window .wide .held { --right: 4px; --top: 6px; }
+    .window .wide .badge { width: 28px; height: 28px; grid: repeat(2, 14px) / repeat(2, 14px); }
+    .window .wide .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px;
+      min-height: 36px; }
+    .window .wide .what { flex: 1 1 200px; display: flex; flex-direction: column; gap: 1px; }
+    .window .wide .line { display: block; white-space: nowrap; }
+    .window .wide .copies { order: 1; margin: 0; }
+    .window .wide .row .where { order: 2; padding: 0; flex: 0 1 190px; flex-direction: column; gap: 1px; }
+    .window .wide .end { order: 3; flex: 0 0 34px; align-self: flex-start; text-align: right; }
+  }
+</style>
+<script>
+  // Every colour has a light and a dark one, and follows this. "system" leaves it to the browser.
+  function setTheme(theme) {
+    document.documentElement.style.colorScheme = theme === "system" ? "" : theme;
+  }
+  // Read here already, and nothing is painted until then, or it could be in the wrong theme.
+  if (!window.webkit?.messageHandlers?.ambertile) {
+    const script = document.createElement("script");
+    script.src = "sessions.js";
+    script.setAttribute("blocking", "render");
+    script.onload = function () { setTheme(window.SESSIONS.theme); };
+    document.head.append(script);
+  }
+</script>
+
+</head>
+<body>
+<noscript>This page needs JavaScript to show your sessions.</noscript>
+
+<header class="bar wrap">
+  <strong>Ambertile</strong>
+  <span id="updated"></span>
+  <input type="search" id="filter" placeholder="Filter sessions ( / )"
+    aria-label="Filter sessions" autocomplete="off" spellcheck="false">
+</header>
+<main class="wrap">
+  <div class="lists">
+    <div id="needed">
+      <header class="top">
+        <h1 id="headline">Loading sessions</h1>
+        <p class="sub" id="summary" hidden></p>
+      </header>
+      <h2 class="sr-only" id="needs-title" hidden>Needs you</h2>
+      <div id="needs"></div>
+    </div>
+    <section id="idle-section" hidden>
+      <h2>Idle <span id="n-idle"></span></h2>
+      <div id="idle" class="list"></div>
+    </section>
+    <section id="pinned-section" hidden>
+      <h2>Pinned <span id="n-pinned"></span></h2>
+      <div id="pinned" class="list"></div>
+    </section>
+    <section id="ended-section" hidden>
+      <h2>Ended <span id="n-ended"></span>
+        <span class="about" id="kept"></span></h2>
+      <div id="ended" class="list"></div>
+      <button type="button" id="older" aria-controls="ended" hidden></button>
+    </section>
+    <p class="empty" id="no-match" hidden></p>
+  </div>
+  <div class="side">
+    <section id="running-section" hidden>
+      <h2>Running <span id="n-running"></span></h2>
+      <div id="running" class="slim"></div>
+    </section>
+    <section id="left-section" hidden>
+      <h2>Left running <span id="n-left"></span>
+        <span class="about" id="left-about">The terminal was closed, but Claude is still running.</span></h2>
+      <div id="left" class="slim"></div>
+    </section>
+  </div>
+</main>
+<template id="branch-icon"><svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="3" cy="2.5" r="1.5"/><circle cx="3" cy="9.5" r="1.5"/><circle cx="9" cy="3.5" r="1.5"/><path d="M3 4v4M9 5c0 2-3 1.5-5.5 3"/></svg></template>
+<template id="worktree-icon"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 9.8V2.2h3.5l1.3 1.5H11v6.1z"/></svg></template>
+<template id="find-icon"><svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="5" cy="5" r="3.4"/><path d="M7.6 7.6L10.6 10.6"/></svg></template>
+<template id="window-icon"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="2" width="10" height="8" rx="1.6"/><path d="M1 4.6h10"/></svg></template>
+<template id="gear-icon"><svg viewBox="0 0 12 12" aria-hidden="true"><path stroke-width="1" d="M4.93 2.14L5.09 0.68L6.91 0.68L7.07 2.14L7.97 2.52L9.12 1.59L10.41 2.88L9.48 4.03L9.86 4.93L11.32 5.09L11.32 6.91L9.86 7.07L9.48 7.97L10.41 9.12L9.12 10.41L7.97 9.48L7.07 9.86L6.91 11.32L5.09 11.32L4.93 9.86L4.03 9.48L2.88 10.41L1.59 9.12L2.52 7.97L2.14 7.07L0.68 6.91L0.68 5.09L2.14 4.93L2.52 4.03L1.59 2.88L2.88 1.59L4.03 2.52Z"/><circle stroke-width="1" cx="6" cy="6" r="1.7"/></svg></template>
+<template id="go-icon"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 8.5l5-5M4.5 3.5h4v4"/></svg></template>
+<template id="pin-icon"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1.4h4l-.7.9v2.4L9 6.9H3l1.7-2.2V2.3zM6 6.9v3.9"/></svg></template>
+<template id="fold-icon"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2l4 4-4 4"/></svg></template>
+<div class="sr-only" role="status" id="say"></div>
+
+<script>
+  // Draws how much of Claude's limits is used, for the app.
+  const limitsRing = (function () {
+    const SVG = "http://www.w3.org/2000/svg";
+    /** A limit's ring has a part for each of its hours or days. Usage credits count neither. */
+    const PARTS = {five_hour: 5, seven_day: 7, usage_credits: 1};
+
+    /** Each limit as a ring, the next one inside it, or a single one around its number. The circle's
+        length counts as its number of parts, so a dash of 1 is a part with the gap after it. The menu
+        bar has the same rings, in Rings.swift. */
+    function ring(size, thickness, gap, limits, numbered) {
+      function add(parent, tag, cls, attributes) {
+        const e = document.createElementNS(SVG, tag);
+        e.setAttribute("class", cls);
+        Object.entries(attributes).forEach(function ([name, value]) { e.setAttribute(name, value); });
+        parent.append(e);
+        return e;
+      }
+      const ring = add(document.createDocumentFragment(), "svg", "ring",
+        {viewBox: [-size / 2, -size / 2, size, size].join(" "), "aria-hidden": "true"});
+      limits.forEach(function (limit, i) {
+        const parts = PARTS[limit.id], r = (size - thickness) / 2 - i * (thickness + 2);
+        const space = parts > 1 ? gap / (2 * Math.PI * r) * parts : 0, dashes = [];
+        const circle = {r: r, pathLength: parts, "stroke-width": thickness,
+          transform: "rotate(" + (-90 + space / 2 * 360 / parts) + ")"};
+        add(ring, "circle", "track", {...circle, "stroke-dasharray": (1 - space) + " " + space});
+        for (let left = limit.percentage / 100 * parts; left > 0; left--) {
+          dashes.push(Math.min(left, 1) * (1 - space), left > 1 ? space : parts);
+        }
+        if (dashes.length) {
+          add(ring, "circle", "", {...circle, "stroke-dasharray": dashes.join(" "),
+            style: "stroke: var(--" + (limit.high ? "high" : limit.id) + ")"});
+        }
+        if (numbered) {
+          const long = limit.number.length > 2;
+          add(ring, "text", (long ? "long" : "") + (limit.reset ? " reset" : ""), {y: long ? 2 : 2.7})
+            .textContent = limit.number;
+        }
+      });
+      return ring;
+    }
+
+    return ring;
+  })();
+
+  // Draw the sessions. In a browser they come from sessions.js, which build_dashboard.py rewrites
+  // when a session changes. In the macOS app, the app passes them to show().
+  //
+  // It is a script, not JSON, because this page is opened over file://, where
+  // browsers block fetch() of a local file but still run a <script src>. Loading
+  // it again replaces window.SESSIONS, so the page updates in place.
+  //
+  // Prompts and names are written by other sessions. They only ever go through
+  // textContent, so markup in them is shown, never parsed. Keep it that way: no
+  // innerHTML or any other API that parses a string as HTML.
+  (function () {
+    // Only there in the macOS app, which adds it before the page loads, and says in the
+    // address which of its two views this is.
+    const APP = window.webkit?.messageHandlers?.ambertile;
+    const VIEW = !APP ? "" : location.search === "?view=panel" ? "panel" : "window";
+    const INTERVAL_MS = 2000;
+    const HIDDEN_INTERVAL_MS = 10000;
+    const AGES_MS = 20000;                           // in the app, where nothing else redraws them
+    const ENDED_SHOWN = 8;                           // the latest ones, whatever their age
+    const STATES = ["waiting", "asked", "running", "idle"];      // most urgent first
+    const SECTIONS = ["needs", "running", "idle", "left", "pinned", "ended"];
+    const SHAPES = ["quarter", "quarter", "leaf", "half", "dot", "wedge"];
+    const UNSURE_MS = 4000;                          // how long Stop waits for a second click
+    const TURN_MS = 2500;
+    const BLINK_MS = 550;                            // a terminal cursor's blink
+    const BADGE_TILES = 4;                           // in a running session one turns each time
+    const MOSAIC_TILES = 36;                         // enough for a card 500px tall
+    const AMBER = getComputedStyle(document.documentElement).getPropertyValue("--amber").trim();
+    // A repo has one colour. None is amber, which means that the user is needed.
+    const COLOURS = ["#3b6ef0", "#17966b", "#e2503c", "#d9508a", "#1597a5", "#8257cf",
+      "#b5583c", "#5c7ea3", "#6b9a3c", "#5363d6"];
+    // What is in sessions.json: as_data and session_view in sessions.py. In a browser, plus `page`.
+    /** @typedef {{short: string, sid: string, pid: string, cwd: string,
+     *    repo: string, branch: string, worktree: string,
+     *    name: string, ask: string, need: string, step: string, failure: string, turnTs: number,
+     *    kind: string, state: string, commands: string[], compacting: boolean, agents: string[],
+     *    origin: string, stop: string, prompt: string, ts: number, endedTs: number,
+     *    pinned: boolean, cleanupTs: number, resume: string}} Session */
+    /** @type {?{page: string, builtAt: number, live: Session[], left: Session[],
+     *    ended: Session[], keptHours: number, theme: string}} */
+    let data = null;
+    window.SESSIONS = null;                          // sessions.js sets it
+    let cards = new Map();                           // what each was drawn from -> the card
+    let pageVersion = "", colours = new Map(), turn = 0, loadedAt = 0, showOlder = false;
+    // In the app: the session it is opening, and the last one whose tab it did not find.
+    let opening = null, missed = null, unfolded = false, height = 0;
+    // Also there: the session it is stopping, and the one whose Stop needs a second click.
+    let stopping = null, unsure = null, unsureTimer = 0;
+    let pinning = null;                              // in the app: the session it is pinning, and whether on or off
+    let trouble = "";                                // why these sessions may be old
+
+    function byId(id) { return document.getElementById(id); }
+    function setText(id, text) {
+      if (byId(id).textContent !== text) byId(id).textContent = text;
+    }
+    function el(tag, cls, text) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+
+    /** Show a text, which a screen reader reads out. */
+    function announce(text) { setText("say", text); }
+
+    /** A text from a session. It can be in a language that runs the other way, and must not turn
+     *  around what is beside it. */
+    function quote(text) { return el("bdi", "", text); }
+
+    function humanAge(sec) {
+      if (sec < 60) return "<1m";                    // counting seconds draws the eye
+      if (sec < 5400) return Math.round(sec / 60) + "m";
+      if (sec < 172800) return Math.round(sec / 3600) + "h";
+      return Math.round(sec / 86400) + "d";
+    }
+
+    /** A number made from a text, always the same one. */
+    function hash(text) {
+      let h = 2166136261;
+      for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+      h = Math.imul(h ^ h >>> 15, 2246822507);
+      return (h ^ h >>> 13) >>> 0;
+    }
+
+    /** Give each new repo its usual colour, or the next free one if another repo has it. The
+     *  others keep theirs, or a card would change colour because of another session. */
+    function pickColours(repos) {
+      const shown = new Set(repos);
+      colours = new Map(Array.from(colours).filter(function ([repo]) { return shown.has(repo); }));
+      const taken = new Set(colours.values());
+      Array.from(shown).filter(function (repo) { return !colours.has(repo); }).sort().forEach(function (repo) {
+        let i = hash(String(repo)) % COLOURS.length;
+        while (taken.size < COLOURS.length && taken.has(COLOURS[i])) i = (i + 1) % COLOURS.length;
+        taken.add(COLOURS[i]);
+        colours.set(repo, COLOURS[i]);
+      });
+    }
+
+    /** Turn a tile as far as it should be by now, so that a redrawn one doesn't jump. */
+    function spin(t) {
+      const turns = Math.floor((turn + Number(t.dataset.offset)) / Number(t.dataset.every));
+      t.style.setProperty("--spin", turns * 90 + "deg");
+    }
+
+    /** One tile: a shape turned by some quarters. A moving one turns again on one tick in
+     *  `every`, and `offset` says on which. */
+    function tile(shape, quarters, moving, every, offset) {
+      const t = el("i", "tile " + shape + (moving ? " moving" : ""));
+      t.style.setProperty("--turn", quarters * 90 + "deg");
+      t.dataset.every = String(every);
+      t.dataset.offset = String(offset);
+      spin(t);
+      return t;
+    }
+
+    /** Tiles in the repo's colour, in a pattern of the session's own. */
+    function art(s, cls, count) {
+      return frame(s.repo, cls, Array.from({ length: count }, function (_, i) {
+        const h = hash(s.short + ":" + i);
+        return tile(SHAPES[h % SHAPES.length], (h >>> 12) % 4, s.state === "running", count, i);
+      }));
+    }
+
+    /** A subagent's mark: a single tile has to show by itself that it's working, so it turns
+     *  every time. It is still while the session waits, as the subagent may be what is blocked. */
+    function subagentMark(s) {
+      return frame(s.repo, "", [tile("quarter", 0, s.state === "running", 1, 0)]);
+    }
+
+    function frame(repo, cls, tiles) {
+      const a = el("div", "art " + cls);
+      a.setAttribute("aria-hidden", "true");
+      a.style.setProperty("--c", colours.get(repo));
+      a.append(...tiles);
+      return a;
+    }
+
+    /** A number of hours in words: whole days from two days on. */
+    function hoursText(hours) {
+      if (hours >= 48 && hours % 24 === 0) return hours / 24 + " days";
+      return hours + (hours === 1 ? " hour" : " hours");
+    }
+
+    /** A time, which render() keeps up to date. The tooltip and screen readers say of what. */
+    function age(label, ts) {
+      const a = el("span", "since");
+      a.title = label;
+      a.append(el("span", "sr-only", label + " "), time("", ts, ""));
+      return a;
+    }
+
+    function time(word, ts, suffix) {
+      const t = el("span", "time", word);
+      t.dataset.word = word;
+      t.dataset.ts = String(ts);
+      t.dataset.suffix = suffix;
+      return t;
+    }
+
+    /** A live session's state and for how long, such as "Waiting 5m". */
+    function status(s) {
+      const a = el("span", "since" + (s.state === "waiting" || s.state === "asked" ? " due" : ""));
+      a.append(s.state === "asked" ? time("Asked you", s.ts, " ago")
+        : s.state === "waiting" ? time("Waiting", s.ts, "")
+          : s.state === "running" ? time("Running", s.turnTs, "") : time("Idle", s.ts, ""));
+      return a;
+    }
+
+    /** Interactive is the norm; anything else is worth a note. */
+    function kindNote(s) {
+      return s.kind === "interactive" ? "" : s.kind === "bg" ? "Background agent" : s.kind;
+    }
+
+    function copyButton(label, title, cmd) {
+      const b = el("button", "copy copy-cmd", label);
+      b.type = "button";
+      b.title = title;
+      b.dataset.cmd = cmd;
+      return b;
+    }
+
+    function titleKey(s) { return s.name + "\n" + s.repo; }
+
+    function heading(s, twin) {
+      const name = el("h3", s.name ? "name" : "name none");
+      const title = el("span", "title");
+      title.append(s.name ? quote(s.name) : "Unnamed session");
+      name.append(title);
+      if (s.prompt) name.title = s.prompt;           // the card may cut it, or not show it
+      if (twin) name.append(el("span", "id", s.short));
+      if (kindNote(s)) name.append(el("span", "note", kindNote(s)));
+      return name;
+    }
+
+    /** The parts of a line: none if there is nothing to say. */
+    function said(prompt) { return prompt ? ["You: ", quote(prompt)] : []; }
+
+    /** What was last asked of the session, or why it needs the user, as a list of none or one. */
+    function line(parts) {
+      if (!parts.length) return [];
+      const p = el("p", "line");
+      p.append(...parts);
+      p.title = p.textContent;
+      return [p];
+    }
+
+    /** What a session that needs the user asks. */
+    function ask(s) {
+      const p = el("p", "ask");
+      p.append(quote(s.ask));
+      return p;
+    }
+
+    /** Why a session's last turn stopped, as a list of none or one. */
+    function failure(s) { return s.failure ? [el("p", "failure", "Stopped: " + s.failure)] : []; }
+
+    /** That a pinned session can soon no longer be resumed, as a list of none or one. */
+    function expiry(s) {
+      if (!s.cleanupTs) return [];
+      const p = el("p", "expiry");
+      p.dataset.until = String(s.cleanupTs);         // render() writes the words
+      return [p];
+    }
+
+    function pinMark() {
+      const mark = el("span", "pin-mark");
+      mark.append(byId("pin-icon").content.cloneNode(true), el("span", "sr-only", ", pinned"));
+      return mark;
+    }
+
+    /** The step a running session is at, or before its first one what it was asked. */
+    function step(s) {
+      const p = el("p", "step");
+      p.append(...(s.step ? [quote(s.step)] : s.compacting ? [] : said(s.prompt)));
+      return p;
+    }
+
+    /** What else is under way, as a list of none or one. */
+    function tasks(s) {
+      function task(type, kind, text, mark) {
+        const item = el("li", type), words = el("span");
+        const desc = el("span", "desc");
+        desc.append(quote(text));
+        words.append(el("span", "sr-only", kind), desc);
+        if (mark) item.append(mark);
+        item.append(words);
+        return item;
+      }
+      // Housekeeping rather than work, so it has no mark.
+      const items = (s.compacting ? [task("compacting", "", "Compacting the conversation")]
+        : []).concat(s.agents.map(function (a) {
+        return task("agent", "Subagent: ", a, subagentMark(s));
+      })).concat(s.commands.map(function (c) {
+        const cursor = el("span", "cursor");
+        cursor.setAttribute("aria-hidden", "true");
+        return task("command", "Command: ", c, cursor);
+      }));
+      if (!items.length) return [];
+      const list = el("ul", "tasks");
+      list.setAttribute("aria-label", "Under way");
+      list.append(...items);
+      return [list];
+    }
+
+    /** Where the session is: repo and app, then branch, then its worktree if it has one. */
+    function where(s) {
+      const w = el("div", "where"), first = el("div");
+      const repo = el("span", "repo");
+      repo.append(quote(s.repo));
+      first.append(repo);
+      const app = s.stop ? (s.origin ? s.origin + ", tab closed" : "Tab closed")
+        : s.origin || (s.kind === "bg" ? "No terminal" : "");
+      if (app) first.append(el("span", "origin", app));
+      w.append(first);
+      [["branch", "Branch"], ["worktree", "Worktree"]].forEach(function (part) {
+        if (!s[part[0]]) return;
+        const at = el("div", "at"), name = el("span", part[0]);
+        name.append(quote(s[part[0]]));
+        at.title = part[1];
+        at.append(byId(part[0] + "-icon").content.cloneNode(true), el("span", "sr-only", part[1] + " "), name);
+        w.append(at);
+      });
+      return w;
+    }
+
+    /** Only the app can stop a session. Its label is set by `tell`. */
+    function stopButton(s) {
+      const b = el("button", "copy stop");
+      b.type = "button";
+      b.title = "Stop this session" + (s.resume ? ". You can resume it later" : "");
+      // The second half of a double click is not an answer.
+      b.addEventListener("click", function (e) { if (e.detail < 2) stop(s); });
+      return b;
+    }
+
+    function copies(s) {
+      const buttons = [];
+      if (s.resume) buttons.push(copyButton("Copy resume command",
+        "Paste it in a terminal to carry on with this session", s.resume));
+      if (s.stop) buttons.push(APP ? stopButton(s) : copyButton("Copy stop command",
+        "Paste it in a terminal to stop this session", s.stop));
+      if (!buttons.length) return [];
+      const c = el("div", "copies");
+      c.append(...buttons);
+      return [c];
+    }
+
+    function box(cls, ...parts) {
+      const b = el("div", cls);
+      b.append(...parts);
+      return b;
+    }
+
+    /** A session that needs the user, with these at the end of it. */
+    function needed(s, twin, ...foot) {
+      return [box("body", box("head", heading(s, twin), status(s)),
+        // Nothing says what a menu, or a session from before the plugin, waits for.
+        s.ask ? ask(s) : el("p", "ask", "Open it to see what it needs"),
+        ...line(s.need ? [quote(s.need)] : said(s.prompt)), ...tasks(s), ...foot),
+      art(s, "mosaic", MOSAIC_TILES)];
+    }
+
+    // One for each section. `twin` is whether another session has the same title and repo.
+    const DRAW = {
+      needs: function (s, twin) { return needed(s, twin, where(s)); },
+      running: function (s, twin) {
+        return [art(s, "badge", BADGE_TILES), box("body", heading(s, twin),
+          step(s), ...tasks(s),
+          box("foot", where(s), age("Time on this turn", s.turnTs)))];
+      },
+      left: function (s, twin) {
+        const why = s.need ? [quote(s.need)] : said(s.prompt);
+        return [art(s, "badge", BADGE_TILES), box("body", box("head", heading(s, twin), status(s)),
+          ...(s.ask ? [ask(s)] : []), ...failure(s),
+          ...(s.state === "running" ? [step(s)] : line(why.length || s.resume ? why : ["Nothing to resume"])),
+          ...tasks(s), where(s), ...copies(s))];
+      },
+      idle: function (s, twin) {
+        const ended = s.state === "ended";
+        return [art(s, "badge", BADGE_TILES), box("body",
+          box("what", heading(s, twin), ...failure(s), ...expiry(s), ...line(said(s.prompt)), ...tasks(s)),
+          ...copies(s), where(s)),
+        ended ? age("Ended", s.endedTs) : age("Last active", s.ts)];
+      } };
+    DRAW.pinned = DRAW.ended = DRAW.idle;
+
+    /** Only a live session in an app has a tab to go to. The macOS app decides it alike. */
+    function hasTab(s) { return s.state !== "ended" && !s.stop && s.origin !== ""; }
+
+    /** The arrow that shows while the pointer is on the session. */
+    function go() {
+      const g = el("span", "go");
+      g.append(byId("go-icon").content.cloneNode(true));
+      return g;
+    }
+
+    // The same for the macOS app. Its panel shows less: no prompts, unless nothing else
+    // says what a session is about.
+    const APP_DRAW = {
+      needs: function (s, twin) {
+        return needed(s, twin, box("foot", where(s), go()), el("p", "told"));
+      },
+      row: function (s, twin) {
+        const left = s.stop !== "", asks = left && s.ask !== "", prompt = said(s.prompt);
+        const text = left ? (VIEW === "panel" && asks ? [] : s.need ? [quote(s.need)]
+          : prompt.length || s.resume ? prompt : ["Nothing to resume"])
+          : VIEW === "panel" && s.name ? [] : prompt;
+        const since = s.state === "running" ? age("Time on this turn", s.turnTs)
+          : s.state === "ended" ? age("Ended", s.endedTs) : age("Last active", s.ts);
+        if (left && s.state === "waiting") since.replaceChildren(time("Waiting", s.ts, ""));
+        if (left && s.state === "asked") since.replaceChildren(time("Asked", s.ts, ""));
+        return [art(s, "badge", BADGE_TILES), box("facts",
+          box("what", heading(s, twin), ...failure(s), ...expiry(s), ...(asks ? [ask(s)] : []),
+            ...(s.state === "running" ? [step(s)] : line(text)),
+            ...tasks(s), el("p", "told")),
+          box("end", since), where(s), go(), ...copies(s))];
+      } };
+
+    /** Say on a session what came of the last click on it. */
+    function tell(h, s) {
+      const r = h.querySelector(".row");
+      const isMissed = missed !== null && missed.sid === s.sid && missed.state === s.state;
+      r.classList.toggle("opening", opening === s.sid);
+      r.classList.toggle("missed", isMissed);
+      r.querySelector(".told").textContent = isMissed ? missed.text : "";
+      const on = pinning !== null && pinning.sid === s.sid ? pinning.on : s.pinned, p = h.querySelector(".pin");
+      p.classList.toggle("on", on);
+      p.title = on ? "Unpin" : "Pin";
+      p.setAttribute("aria-label", p.title + " " + (s.name || "unnamed session"));
+      const b = r.querySelector(".stop");
+      if (!b) return;
+      const text = stopping === s.sid ? "Stopping\u2026" : unsure === s.sid ? "Stop anyway?" : "Stop";
+      if (b.textContent !== text) b.textContent = text;
+      b.classList.toggle("sure", unsure === s.sid);
+    }
+
+    /** Ask the app to pin a session, or to unpin it. The plugin saves that, and rebuilds. */
+    function pin(s) {
+      if (pinning) return;
+      pinning = { sid: s.sid, on: !s.pinned };
+      missed = null;
+      render();
+      APP.postMessage({ pin: s.sid, on: pinning.on });
+    }
+
+    function everySession() { return data.live.concat(data.left, data.ended); }
+
+    function notPinned(sid) {
+      const s = everySession().find(function (one) { return one.sid === sid; });
+      pinning = null;
+      if (s) miss(s, s.pinned ? "Couldn\u2019t unpin it." : "Couldn\u2019t pin it.");
+      render();
+    }
+
+    /** Ask the app to stop a session that has no terminal. One in the middle of a turn would
+     *  lose that work, so it takes a second click. */
+    function stop(s) {
+      if (stopping) return;
+      clearTimeout(unsureTimer);
+      missed = null;
+      if ((s.state === "running" || s.state === "waiting") && unsure !== s.sid) {
+        unsure = s.sid;
+        unsureTimer = setTimeout(function () { unsure = null; render(); }, UNSURE_MS);
+        announce("It is in the middle of a turn. Stop anyway?");
+      } else {
+        unsure = null;
+        stopping = s.sid;
+        announce("Stopping");
+        APP.postMessage({ stop: s.sid });
+      }
+      render();
+    }
+
+    function miss(s, text) {
+      missed = { sid: s.sid, state: s.state, text };
+      announce(text);
+    }
+
+    /** The app could not stop it. When it can, the session is no longer among those left. */
+    function notStopped(sid) {
+      const s = data.left.find(function (one) { return one.sid === sid; });
+      if (stopping === sid) stopping = null;
+      if (s) miss(s, "Couldn\u2019t stop it.");
+      render();
+    }
+
+    /** Ask the app to go to a session. It gets only the id, and looks up the rest itself. */
+    function open(s) {
+      if (opening) return;
+      opening = s.sid;
+      missed = null;
+      announce("Opening " + s.origin);
+      render();
+      APP.postMessage({ open: s.sid });
+    }
+
+    /** What came of it: "tab", "app" when only the app was found, "denied" when macOS didn't let
+     *  ours look for the tab, or "none". */
+    function opened(sid, result) {
+      const s = data.live.find(function (one) { return one.sid === sid; });
+      if (opening === sid) opening = null;
+      missed = null;
+      if (s && result !== "tab") miss(s, result === "app"
+        ? "Its tab wasn\u2019t found, so only " + s.origin + " was opened."
+        : result === "denied" ? "To go to its tab, allow Ambertile to control " + s.origin
+          + " in System Settings > Privacy & Security > Automation."
+          : "Couldn\u2019t open " + s.origin + ".");
+      render();
+    }
+
+    /** @param {string} section
+     *  @param {Session} s
+     *  @param {boolean} twin */
+    function row(section, s, twin) {
+      const button = APP && hasTab(s);
+      const r = el(button ? "button" : "article", "row " + s.state);
+      r.dataset.id = s.short;
+      r.append(...(!APP ? DRAW[section] : section === "needs" ? APP_DRAW.needs : APP_DRAW.row)(s, twin));
+      // In the app a tooltip would cover the card, and say something else at each spot of it.
+      if (APP) r.querySelectorAll("[title]:not(button)").forEach(function (e) { e.removeAttribute("title"); });
+      if (button) {
+        r.type = "button";
+        r.setAttribute("aria-description", "Open in " + s.origin);
+        r.addEventListener("click", function () { open(s); });
+      }
+      if (!APP) {
+        if (s.pinned) r.querySelector(".since").append(pinMark());     // after the time, where the app has its pin
+        return r;
+      }
+      const p = el("button", "pin"), held = box("held", r, p);
+      held.dataset.id = s.short;
+      p.type = "button";
+      p.append(byId("pin-icon").content.cloneNode(true));
+      p.addEventListener("click", function () { pin(s); });
+      return held;
+    }
+
+    /** Whether every word in the filter is on the card, or in the session's id. Not in the
+     *  step: that changes all the while, and cards would come and go as the user reads. */
+    function matches(s, words) {
+      const text = [s.name, s.repo, s.branch, s.worktree, s.origin, s.prompt, s.ask, s.need, s.failure,
+        s.short, kindNote(s)]
+        .concat(s.agents, s.commands).join("\n").toLowerCase();
+      return words.every(function (w) { return text.includes(w); });
+    }
+
+    function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+
+    /** The headline, the tab's title and its icon: all say whether the user is needed. */
+    function drawHeadline(groups) {
+      const n = groups.needs.length;
+      const none = !(n || groups.running.length || groups.idle.length || groups.left.length);
+      const headline = n ? plural(n, "session needs you", "sessions need you")
+        : none ? "No sessions running" : "Nothing needs you";
+      if (byId("headline").textContent !== headline) {
+        setText("headline", headline);
+        announce(headline);
+      }
+      setText("summary", none ? "New ones appear here when they start."
+        + (APP ? " The app needs the Ambertile plugin in Claude Code." : "") : "");
+      byId("summary").hidden = !none;
+      const blocked = groups.needs.some(function (s) { return s.state === "waiting"; });
+      document.title = (n ? "(" + n + ") " : "") + "Ambertile";
+      const icon = "data:image/svg+xml," + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="' +
+        (blocked ? '8" fill="' + AMBER + '"/>'
+          : '6" fill="none" stroke-width="4" stroke="' + (n ? AMBER : "#8a8d93") + '"/>') +
+        "</svg>");
+      if (byId("icon").href !== icon) byId("icon").href = icon;
+    }
+
+    function newestFirst(a, b) { return b.ts - a.ts; }
+
+    /** Sessions by state, the newest of each first. Running ones go by repo, as their times
+     *  change all the while and they would keep swapping places. */
+    function ordered(sessions) {
+      return STATES.flatMap(function (state) {
+        return sessions.filter(function (s) { return s.state === state; }).sort(
+          state === "running" ? function (a, b) { return String(a.repo).localeCompare(String(b.repo)); }
+            : newestFirst);
+      });
+    }
+
+    /** The card for a session: the one on the page unless something on it changed, so that a
+     *  refresh doesn't drop a text selection or a button's "Copied" label. The step and the
+     *  time of a session at work change all the while, so those are set on the card. */
+    function card(section, s, twin, kept) {
+      const working = s.state === "running";
+      const key = JSON.stringify([section, twin, colours.get(s.repo),
+        working ? { ...s, ts: 0, turnTs: 0, step: "" } : s]);
+      const r = cards.get(key) || row(section, s, twin);
+      cards.delete(key);
+      kept.set(key, r);
+      if (APP) tell(r, s);
+      if (working) {
+        r.querySelector(".time").dataset.ts = String(s.turnTs);
+        const old = r.querySelector(".step"), now = step(s);
+        if (old.textContent !== now.textContent) old.replaceWith(now);
+      }
+      return r;
+    }
+
+    /** A card for a session that can't be drawn, so that it doesn't keep the others from it. */
+    function brokenCard(s, error) {
+      console.error(error);
+      const r = box("row", box("body", el("p", "name", String(s.name || "Unnamed session")),
+        el("p", "line", "This session can\u2019t be shown.")));
+      r.dataset.id = String(s.short);
+      return r;
+    }
+
+    /** Make these the list's cards, moving only the ones that are out of place. */
+    function fill(list, wanted) {
+      Array.from(list.children).forEach(function (c) { if (!wanted.includes(c)) c.remove(); });
+      wanted.forEach(function (c, i) {
+        if (list.children[i] !== c) list.insertBefore(c, list.children[i] || null);
+      });
+    }
+
+    /** Give the focus back to a card's button after the card was drawn again or moved. */
+    function refocus(button, id) {
+      if (document.activeElement === button) return;
+      const now = button.isConnected ? button
+        : Array.from(document.querySelectorAll(".row .copy, button.row, .pin")).find(function (b) {
+          return b.closest("[data-id]").dataset.id === id
+            && (b.title === button.title || b.matches(".pin") && button.matches(".pin"));
+        });
+      if (now) now.focus({ preventScroll: true });
+    }
+
+    function draw() {
+      const live = ordered(data.live);
+      function inState(...states) {
+        return live.filter(function (s) { return states.includes(s.state); });
+      }
+      const ended = data.ended.slice().sort(function (a, b) { return b.endedTs - a.endedTs; });
+      const groups = { needs: inState("waiting", "asked"), running: inState("running"),
+        idle: inState("idle"), left: ordered(data.left),
+        pinned: ended.filter(function (s) { return s.pinned; }),
+        ended: ended.filter(function (s) { return !s.pinned; }) };
+      const filter = byId("filter").value.trim();
+      const focused = document.activeElement, focusedCard = focused && focused.closest("[data-id]");
+
+      drawHeadline(groups);
+      pickColours([].concat(...Object.values(groups)).map(function (s) { return s.repo; }));
+      const titles = new Map();
+      SECTIONS.forEach(function (id) {
+        groups[id].forEach(function (s) { titles.set(titleKey(s), (titles.get(titleKey(s)) || 0) + 1); });
+      });
+      const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+      function wanted(s) { return matches(s, words); }
+      const kept = new Map();
+      let found = 0;
+      SECTIONS.forEach(function (id) {
+        const all = groups[id].filter(wanted);
+        // The filter looks through the older ones too.
+        const some = id === "ended" && !words.length && !showOlder && VIEW !== "panel" ? all.slice(0, ENDED_SHOWN) : all;
+        found += all.length;
+        if (id !== "needs") {
+          byId(id + "-section").hidden = !all.length;
+          setText("n-" + id, String(all.length));
+        }
+        fill(byId(id), some.map(function (s) {
+          try { return card(id, s, titles.get(titleKey(s)) > 1, kept); }
+          catch (error) { return brokenCard(s, error); }
+        }));
+      });
+      cards = kept;
+      byId("needs").hidden = byId("needs-title").hidden = !byId("needs").childElementCount;
+      if (focusedCard) refocus(focused, focusedCard.dataset.id);
+      setText("kept", "You can resume these for " + hoursText(data.keptHours) + ".");
+      const older = groups.ended.length - ENDED_SHOWN;
+      byId("older").hidden = older <= 0 || words.length > 0;
+      byId("older").setAttribute("aria-expanded", String(showOlder));
+      if (VIEW === "panel") {
+        const all = unfolded || words.length > 0;     // the filter opens what it finds
+        byId("ended").hidden = !all;
+        byId("fold").setAttribute("aria-expanded", String(all));
+      }
+      setText("older", showOlder ? "Show fewer" : "Show " + older + " older");
+      byId("no-match").hidden = !words.length || found > 0;
+      setText("no-match", "No session matches \u201c" + filter + "\u201d.");
+    }
+
+    /** A time of day, with the day unless it is today. */
+    function clock(ts) {
+      const date = new Date(ts * 1000);
+      const day = date.toDateString() === new Date().toDateString() ? ""
+        : date.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", ";
+      return day + date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    }
+
+    function render() {
+      draw();
+      // The app is told of every change, so there only a problem is worth a line.
+      setText("updated", APP ? trouble
+        : (trouble ? trouble + " Showing " : "Last change ") + clock(data.builtAt));
+      byId("updated").hidden = APP && !trouble;
+      drawAges();
+      if (VIEW === "panel") fit();
+    }
+
+    /** Tell the app how high the panel would be without scrolling. */
+    function fit() {
+      const main = document.querySelector("main");
+      const ends = Array.from(main.children).filter(function (c) { return c.offsetHeight; })
+        .map(function (c) { return c.offsetTop + c.offsetHeight + 12; });
+      const now = Math.ceil(main.offsetTop + Math.max(0, ...ends));
+      if (now !== height) APP.postMessage({ height: height = now });
+    }
+
+    function drawAges() {
+      const now = Date.now() / 1000;
+      document.querySelectorAll("[data-ts]").forEach(function (e) {
+        const ts = Number(e.dataset.ts);
+        const text = ts ? (e.dataset.word + " " +
+          humanAge(Math.max(0, Math.round(now - ts))) + e.dataset.suffix).trim() : e.textContent;
+        if (e.textContent !== text) e.textContent = text;
+      });
+      document.querySelectorAll("[data-until]").forEach(function (e) {
+        const text = "Claude deletes this " + daysLeft(Number(e.dataset.until) - now) + " unless you resume it";
+        if (e.textContent !== text) e.textContent = text;
+      });
+    }
+
+    /** How long Claude Code still keeps a conversation, as in "in 4 days". */
+    function daysLeft(sec) {
+      const days = Math.round(sec / 86400);
+      return days < 1 ? "within a day" : "in " + plural(days, "day", "days");
+    }
+
+    /** Draw these sessions. The app also says why they may be old, if it knows of a reason. */
+    function show(sessions, problem) {
+      data = sessions;
+      trouble = problem || "";
+      setTheme(data.theme);
+      if (!data.left.some(function (s) { return s.sid === stopping; })) stopping = null;
+      const pinned = pinning && everySession().find(function (s) { return s.sid === pinning.sid; });
+      if (pinning && (!pinned || pinned.pinned === pinning.on)) {
+        announce(pinning.on ? "Pinned" : "Unpinned");
+        pinning = null;
+      }
+      render();
+    }
+
+    function load() {
+      loadedAt = Date.now();
+      const script = document.createElement("script");
+      script.src = "sessions.js?" + Date.now();      // a fresh URL, so never cached
+      script.onload = function () {
+        script.remove();
+        const next = window.SESSIONS;
+        // A plugin update replaces this file under an open tab. The new data may
+        // not suit this code, so switch to the new page first.
+        if (pageVersion && next.page !== pageVersion) { location.reload(); return; }
+        pageVersion = next.page;
+        show(next);
+      };
+      script.onerror = function () {
+        script.remove();
+        trouble = "Can't read the data.";
+        if (data) render();                          // keep the rows, age them
+        else setText("headline", "Can't read sessions.js");
+      };
+      document.head.append(script);
+    }
+
+    // Moved rather than only shown elsewhere, so that the Tab key and screen readers follow
+    // the order of the screen.
+    const narrow = window.matchMedia("(max-width: 960px)");
+    function arrange() {
+      function put(into, ...ids) { into.append(...ids.map(byId)); }
+      const main = document.querySelector("main");
+      if (narrow.matches) {
+        put(main, "needed", "running-section", "idle-section", "left-section", "pinned-section",
+          "ended-section", "no-match");
+      } else {
+        put(main.querySelector(".lists"), "needed", "idle-section", "pinned-section", "ended-section", "no-match");
+        put(main.querySelector(".side"), "running-section", "left-section");
+      }
+    }
+    arrange();
+    narrow.addEventListener("change", arrange);
+
+    function iconButton(icon, label, click) {
+      const b = el("button", "icon");
+      b.type = "button";
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      b.append(byId(icon).content.cloneNode(true));
+      b.addEventListener("click", click);
+      return b;
+    }
+
+    /** The app passes the limits, or none if the user doesn't want them. */
+    function usage(limits) {
+      const button = byId("usage-button");
+      button.hidden = !limits.length;
+      button.setAttribute("aria-label", "Claude usage" + limits.map(function (limit, i) {
+        return (i ? ", " : ": ") + limit.title + " " + limit.number + (limit.number === "–" ? "" : "%");
+      }).join(""));
+      button.replaceChildren(...limits.map(function (limit) {
+        return limitsRing(18, 3, 1.4, [limit], true);
+      }));
+      // Thinner with the usage credits, so that all three fit.
+      const rings = limits.length > 2 ? limitsRing(94, 7, 2, limits, false) : limitsRing(94, 9, 3, limits, false);
+      byId("usage").replaceChildren(rings, box("", ...limits.map(function (limit) {
+        const name = box("limit", el("i"), el("span", "", limit.title),
+          el("b", "", limit.number + (limit.number === "–" ? "" : "%")));
+        name.style.setProperty("--used", "var(--" + (limit.high ? "high" : limit.id) + ")");
+        return box("", name, ...(limit.runsOut ? [el("p", "ends", limit.runsOut)] : []), el("p", "", limit.resets));
+      })));
+      byId("usage").lastChild.id = "limits";
+      showUsage(!byId("usage").hidden && limits.length > 0);
+    }
+
+    function showUsage(on) {
+      byId("usage").hidden = !on;
+      byId("usage-button").setAttribute("aria-expanded", on);
+      if (VIEW === "panel" && data) fit();
+    }
+
+    /** Show or hide the panel's filter. Hiding it also clears it. */
+    function find(on) {
+      const filter = byId("filter");
+      document.querySelector(".panel-find").hidden = !on;
+      byId("find-button").setAttribute("aria-expanded", String(on));
+      if (on) filter.focus();
+      else filter.value = "";
+      if (data) render();
+    }
+
+    if (APP) {
+      document.documentElement.classList.add("app", VIEW);
+      document.querySelectorAll(".list, .slim").forEach(function (list) {
+        list.className = list.classList.contains("list") ? "wide" : "";
+      });
+      byId("filter").placeholder = "Filter sessions";
+      const button = el("button", "icon"), area = el("section");
+      button.id = "usage-button";
+      button.type = "button";
+      button.setAttribute("aria-controls", "usage");
+      button.addEventListener("click", function () { showUsage(area.hidden); });
+      area.id = "usage";
+      area.setAttribute("aria-label", "Claude usage");
+      byId("headline").after(button);
+      document.querySelector(".top").after(area);
+      usage([]);
+    }
+    if (VIEW === "panel") {
+      const main = document.querySelector("main"), field = box("panel-find", byId("filter"));
+      field.id = "find-field";
+      field.hidden = true;
+      const search = iconButton("find-icon", "Filter sessions", function () { find(field.hidden); });
+      search.id = "find-button";
+      search.setAttribute("aria-controls", field.id);
+      search.setAttribute("aria-expanded", "false");
+      main.before(box("panel-top", byId("headline"), byId("usage-button"),
+        search,
+        iconButton("window-icon", "Open in a window", function () { APP.postMessage({ window: true }); }),
+        iconButton("gear-icon", "Settings", function () { APP.postMessage({ settings: true }); })),
+      byId("usage"), byId("updated"), field);
+      byId("updated").hidden = true;
+      // The sessions come first each time the panel opens.
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "hidden") showUsage(false);
+      });
+      setText("left-about", "terminal closed");
+      const title = byId("ended-section").querySelector("h2"), fold = el("button");
+      fold.id = "fold";
+      fold.type = "button";
+      fold.setAttribute("aria-controls", "ended");
+      fold.append(...title.childNodes, byId("fold-icon").content.cloneNode(true));
+      fold.addEventListener("click", function () { unfolded = !unfolded; render(); });
+      title.append(fold);
+    }
+
+    byId("older").addEventListener("click", function () { showOlder = !showOlder; render(); });
+    byId("filter").addEventListener("input", function () { if (data) render(); });
+    document.addEventListener("keydown", function (e) {
+      const filter = byId("filter");
+      if (e.key === "/" && e.target !== filter && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        if (VIEW === "window") APP.postMessage({ find: true });    // it is in the toolbar
+        else if (VIEW === "panel") find(true);
+        else filter.focus();
+      } else if (e.key === "Escape" && e.target === filter) {
+        filter.value = "";
+        filter.blur();
+        if (VIEW === "panel") find(false);
+        else if (data) render();
+      } else if (e.key === "Escape" && VIEW === "panel") {
+        APP.postMessage({ close: true });
+      }
+    });
+
+    if (APP) {
+      // The app calls show() when the page has loaded and whenever the sessions change.
+      // `credits` tells it that usage() can draw the usage credits too.
+      window.ambertile = { credits: true, show, usage, opened, notStopped, notPinned, find: function () { find(true); }, filter: function (text) {
+        byId("filter").value = text;
+        if (data) render();
+      } };
+      setInterval(function () { if (data) drawAges(); }, AGES_MS);
+    } else {
+      // Nothing can tell a page in a browser that a file changed, so it keeps looking.
+      // A hidden tab refreshes too, but less often, as its title and icon say when a session
+      // needs the user. The browser slows it down further. Returning refreshes at once.
+      load();
+      setInterval(function () {
+        if (document.visibilityState === "visible" || Date.now() - loadedAt >= HIDDEN_INTERVAL_MS) load();
+      }, INTERVAL_MS);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") load();
+      });
+    }
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setInterval(function () {
+      const off = !still.matches && document.visibilityState === "visible"
+        && !document.documentElement.classList.contains("blink-off");
+      if (off && !document.querySelector(".cursor")) return;
+      document.documentElement.classList.toggle("blink-off", off);
+    }, BLINK_MS);
+    setInterval(function () {
+      if (still.matches || document.visibilityState !== "visible") return;
+      turn++;
+      document.querySelectorAll(".moving").forEach(spin);
+    }, TURN_MS);
+  })();
+
+  // Buttons that copy a command.
+  (function () {
+    const timers = new WeakMap();
+    function show(button, text) {
+      if (!button.dataset.label) button.dataset.label = button.textContent;
+      clearTimeout(timers.get(button));
+      button.textContent = text;
+      document.getElementById("say").textContent = text;
+      timers.set(button, setTimeout(function () {
+        button.textContent = button.dataset.label;
+      }, 1400));
+    }
+    document.addEventListener("click", async function (e) {
+      const button = e.target.closest(".copy-cmd");
+      if (!button) return;
+      try {
+        await navigator.clipboard.writeText(button.dataset.cmd);
+        show(button, "Copied");
+      } catch (_) { show(button, "Couldn't copy"); }      // the browser can refuse it
+    });
+  })();
+</script>
+</body>
+</html>

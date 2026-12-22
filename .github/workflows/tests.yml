@@ -1,0 +1,54 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    name: Engine tests
+    runs-on: ubuntu-24.04  # the newest with a Python 3.9 build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.9"  # what macOS ships as python3, which the plugin runs with
+      # Pasted commands are checked in zsh too, the macOS default shell.
+      - run: sudo apt-get install -y --no-install-recommends zsh
+      # No Playwright here, so test_page.py skips itself; the page job runs it. Tests that
+      # run a copied command against a real process need macOS's ps: the Mac job runs those.
+      - run: python -m unittest discover tests
+
+  page:
+    name: Page tests (${{ matrix.browser }})
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, webkit]  # what the macOS app draws the page with
+    runs-on: ubuntu-24.04  # the newest with a Python 3.9 build
+    env:
+      PAGE_BROWSER: ${{ matrix.browser }}
+      REQUIRE_PAGE_TESTS: "1"  # fail, rather than skip, if Playwright or Chrome is missing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.9"
+      - run: pip install playwright
+      - if: matrix.browser == 'webkit'
+        run: playwright install --with-deps webkit
+      - run: python -m unittest discover tests -p test_page.py
+
+  mac:
+    name: macOS app and engine tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      # The Mac's own Python, which is what the plugin runs with.
+      - run: /usr/bin/python3 -m unittest discover tests
+      - run: tests/macos_app/test.sh
+      - run: plugins/ambertile/app/build.sh "$RUNNER_TEMP"

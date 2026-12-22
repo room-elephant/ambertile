@@ -1,0 +1,346 @@
+import AppKit
+
+// Run by test.sh, which passes the path of statusline.py, a folder to use as the home, and the mock
+// dashboard's folder.
+setvbuf(stdout, nil, _IONBF, 0)
+var failed = 0
+@MainActor func check(_ what: String, _ ok: Bool) {
+    if !ok { failed += 1 }
+    print(ok ? "ok  " : "FAIL", what)
+}
+
+let now = Date(timeIntervalSince1970: 1_800_000_000)
+@MainActor func seen(_ percentage: Double, _ resetsIn: TimeInterval, heardAgo: TimeInterval = 600) -> Observation {
+    Observation(percentage: percentage, resetsAt: now + resetsIn, heard: now - heardAgo)
+}
+@MainActor func merged(_ all: Observation...) -> Double? { Observation.merge(all, now: now)?.percentage }
+
+// Which session to believe
+check("the highest wins within a window", merged(seen(20, 3600), seen(62, 3600)) == 62)
+check("within a window, the session that heard last wins: a reset lowers the numbers",
+      merged(seen(99, 86_400, heardAgo: 3600), seen(1, 86_400, heardAgo: 60)) == 1)
+check("a reset counts at once", merged(seen(99, 86_400, heardAgo: 61), seen(1, 86_400, heardAgo: 60)) == 1)
+check("a late reply doesn't lower it", merged(seen(90, 3600, heardAgo: 61), seen(89, 3600, heardAgo: 60)) == 90)
+check("5 points and 10 minutes are still late", merged(seen(90, 3600, heardAgo: 660), seen(85, 3600, heardAgo: 60)) == 90)
+check("6 points aren't", merged(seen(90, 3600, heardAgo: 61), seen(84, 3600, heardAgo: 60)) == 84)
+check("nor is a number from before a reset that usage comes near again",
+      merged(seen(99, 3600, heardAgo: 661), seen(95, 3600, heardAgo: 60)) == 95)
+check("a session that can't tell when it heard loses",
+      merged(seen(1, 3600), seen(99, 3600, heardAgo: now.timeIntervalSince1970)) == 1)
+check("a newer window wins over a higher percentage", merged(seen(95, 600), seen(3, 18_000)) == 3)
+check("60 seconds apart is the same window", merged(seen(40, 3600), seen(10, 3660)) == 40)
+check("61 seconds apart isn't", merged(seen(40, 3600), seen(10, 3661)) == 10)
+check("a window that has reset doesn't count", merged(seen(99, -1), seen(99, 0)) == nil && merged(seen(99, -1), seen(4, 100)) == 4)
+check("a corrupt date doesn't win", merged(seen(1, 1e12), seen(30, 60)) == 30)
+
+// Reading what the bridge saved
+@MainActor func parsed(_ json: String) -> [LimitWindow: Observation] { Observation.parse(Data(json.utf8)) }
+check("one window", parsed(#"{"seven_day":{"used_percentage":41.2,"resets_at":1800000500},"heard":1799999400}"#) == [.sevenDay: seen(41.2, 500)])
+for bad in ["", "{", "[]", "null", "{}", #"{"five_hour":{"used_percentage":5}}"#, #"{"five_hour":{"used_percentage":"5","resets_at":9}}"#,
+            #"{"five_hour":{"used_percentage":true,"resets_at":9}}"#, #"{"five_hour":{"used_percentage":-1,"resets_at":9}}"#] {
+    check("nothing in \(bad)", parsed(bad).isEmpty)
+}
+for unknown in ["", #","heard":null"#, #","heard":"9""#] {
+    check("still counts without when it heard: \(unknown)", parsed(#"{"five_hour":{"used_percentage":5,"resets_at":1800000500}"# + unknown + "}")
+        == [.fiveHour: seen(5, 500, heardAgo: now.timeIntervalSince1970)])
+}
+check("a bad one leaves the other", parsed(#"{"five_hour":null,"seven_day":{"used_percentage":5,"resets_at":1800000500},"heard":1799999400}"#) == [.sevenDay: seen(5, 500)])
+check("29% isn't shown as 28", parsed(#"{"five_hour":{"used_percentage":28.999999999999996,"resets_at":9}}"#)[.fiveHour]?.percentage == 29)
+
+// When it runs out
+@MainActor func end(_ percentage: Double, hoursLeft: Double, _ window: LimitWindow = .fiveHour) -> Date? { Limit.end(seen(percentage, hoursLeft * 3600), window, now: now) }
+check("80% in 2 hours leaves 30 minutes", abs((end(80, hoursLeft: 3) ?? .distantPast).timeIntervalSince(now) - 1800) < 1)
+check("slow enough lasts", end(30, hoursLeft: 3) == nil && end(0, hoursLeft: 3) == nil && end(84, hoursLeft: 15, .sevenDay) == nil)
+check("too early to tell", end(9, hoursLeft: 4.8) == nil)
+check("a clock that is off is no estimate", end(9, hoursLeft: 6) == nil)
+
+// The words
+var utc = Calendar(identifier: .gregorian)
+utc.timeZone = TimeZone(identifier: "UTC")!
+@MainActor func day(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+    utc.date(from: DateComponents(year: 2026, month: 9, day: day, hour: hour, minute: minute))!
+}
+@MainActor func plain(_ text: String) -> String { text.replacingOccurrences(of: "\u{202F}", with: " ") }
+@MainActor func words(_ date: Date, _ locale: String = "en_US") -> String {
+    plain(Times.text(date, now: day(20, 15), calendar: utc, locale: Locale(identifier: locale)))
+}
+@MainActor func runOut(_ date: Date) -> String { words(Times.rounded(date, now: day(20, 15), timeZone: utc.timeZone)) }
+check("today is only a time", words(day(20, 18)) == "6:00 PM")
+check("another day has the weekday and the date", words(day(21, 1, 30)) == "Mon, Sep 21, 1:30 AM" && words(day(24, 9)) == "Thu, Sep 24, 9:00 AM")
+check("with 24 hours", words(day(24, 9), "en_GB") == "Thu 24 Sep, 09:00")
+check("an estimate is rounded up", runOut(day(20, 16, 8)) == "4:10 PM" && runOut(day(20, 15, 1)) == "3:05 PM"
+    && runOut(day(22, 0, 20)) == "Tue, Sep 22, 1:00 AM")
+
+let india = TimeZone(identifier: "Asia/Kolkata")!
+check("to a whole hour where the clock is half an hour off",
+      Times.rounded(day(22, 0, 20), now: day(20, 15), timeZone: india) == day(22, 0, 30))
+
+@MainActor func limit(_ percentage: Double?, _ window: LimitWindow = .fiveHour, resetsIn: TimeInterval = 3600, seen before: Bool = true) -> Limit {
+    Limit(window, percentage.map { seen($0, resetsIn) }, seen: before, now: now)
+}
+check("never heard of", limit(nil, seen: false).number == "–" && limit(nil, seen: false).resets == "No data yet")
+check("reset since", limit(nil).number == "0" && limit(nil).hasReset)
+check("89.9% isn't 90 yet", limit(89.9).number == "89" && !limit(89.9).isHigh && limit(90).isHigh)
+check("no estimate that is past the reset once rounded", limit(99.5, resetsIn: 180).runsOut.isEmpty
+    && end(99.5, hoursLeft: 0.05) != nil)
+check("over the limit", limit(120).number == "100" && limit(120).runsOut == "Limit reached")
+
+// The menu bar
+let chosen = UserDefaults(suiteName: "ambertile-tests")!
+chosen.removePersistentDomain(forName: "ambertile-tests")
+let both = [limit(74), limit(80, .sevenDay)]
+check("both unless told otherwise", MenuBar.shown(both, chosen) == both && MenuBar.showsNumber(chosen))
+LimitWindow.allCases.forEach { chosen.set("high", forKey: $0.setting) }
+check("from 75%", MenuBar.shown(both, chosen) == [both[1]] && MenuBar.shown([limit(75), limit(nil, .sevenDay)], chosen) == [limit(75)])
+chosen.set("never", forKey: LimitWindow.sevenDay.setting)
+check("never", MenuBar.shown(both, chosen).isEmpty)
+
+// What is worth a notification
+@MainActor func news(_ before: Limit?, _ after: Limit) -> Bool { !Notices.news(before.map { [$0] } ?? [], [after]).isEmpty }
+MainActor.assumeIsolated {
+    check("crossing 90%", news(limit(89), limit(91)))
+    check("only once", !news(limit(91), limit(95)) && !news(limit(91), limit(95, resetsIn: 3630)))
+    check("again after a reset", news(limit(91, resetsIn: 60), limit(90, resetsIn: 18_000)) && news(limit(nil), limit(93)))
+    check("below isn't", !news(limit(50), limit(89.9)))
+    check("what is there at the start isn't", !news(nil, limit(95)))
+    let content = Notices.content(limit(92.7, .sevenDay))
+    check("its words", content.title == "Claude · 7-day limit" && content.body == "⚠️ 92% used" && content.sound != nil)
+}
+
+// The usage credits: what Anthropic answers
+@MainActor func answered(_ extra: String, status: Int = 200) -> Result<Credits.Reading, Error> {
+    Result { try Credits.parse((status, Data("{\"five_hour\":null,\"extra_usage\":\(extra)}".utf8)), at: now) }
+}
+@MainActor func refusal(_ extra: String, status: Int = 200) -> Credits.Problem? {
+    if case .failure(let error) = answered(extra, status: status) { error as? Credits.Problem } else { nil }
+}
+let euros = #"{"is_enabled":true,"monthly_limit":1000,"used_credits":400.0,"utilization":40.0,"currency":"EUR","decimal_places":2}"#
+let fourOfTen = Credits.Reading(used: 4, limit: 10, currency: "EUR", at: now)
+MainActor.assumeIsolated {
+    check("in the account's currency", (try? answered(euros).get()) == fourOfTen)
+    check("one without cents", (try? answered(#"{"is_enabled":true,"monthly_limit":1000,"used_credits":5,"currency":"JPY","decimal_places":0}"#).get())?.used == 5)
+    check("without a monthly limit", (try? answered(#"{"is_enabled":true,"monthly_limit":null,"used_credits":5,"currency":"USD","decimal_places":2}"#).get())?.limit == .some(nil))
+    check("off in the account", refusal("null") == .off && refusal(#"{"is_enabled":false}"#) == .off)
+    check("a login that no longer counts", refusal(euros, status: 401) == .expired)
+    check("an error", refusal(euros, status: 429) == .failed && refusal(euros, status: 302) == .failed)
+    for bad in [#"{"is_enabled":true}"#, #"{"is_enabled":true,"monthly_limit":1000,"used_credits":"4","currency":"EUR","decimal_places":2}"#,
+                #"{"is_enabled":true,"monthly_limit":1000,"used_credits":4,"currency":"EUR","decimal_places":99}"#,
+                #"{"is_enabled":true,"used_credits":4,"currency":"EUR","decimal_places":2}"#] {
+        check("not guessed from \(bad)", refusal(bad) == .unknown)
+    }
+    check("not JSON, or without them", (try? Credits.parse((200, Data("<html>".utf8)), at: now)) == nil
+        && (try? Credits.parse((200, Data("{}".utf8)), at: now)) == nil)
+
+    @MainActor func shown(_ reading: Credits.Reading?, _ problem: Credits.Problem? = nil, later: TimeInterval = 0) -> Limit {
+        Limit(reading, problem: problem, now: now + later, calendar: utc, locale: Locale(identifier: "en_GB"))
+    }
+    let credits = shown(fourOfTen)
+    check("its words", credits.number == "40" && credits.title == "Usage credits" && credits.resets == "€4.00 of €10.00 used, as of 08:00")
+    check("all of it used", shown(.init(used: 10, limit: 10, currency: "EUR", at: now)).runsOut == "Limit reached")
+    check("a limit of nothing", shown(.init(used: 0, limit: 0, currency: "EUR", at: now)).number == "100")
+    check("no limit is no percentage", shown(.init(used: 4, limit: nil, currency: "USD", at: now)).number == "–")
+    check("the last answer counts for an hour", shown(fourOfTen, .offline, later: 3500).number == "40" && shown(fourOfTen, .offline, later: 3700).number == "–")
+    check("never read", shown(nil).resets == "No data yet" && shown(nil, .expired).resets.contains("Settings"))
+    check("never a notification", !news(shown(fourOfTen), shown(.init(used: 10, limit: 10, currency: "EUR", at: now))))
+    check("in the menu bar by default, unless turned off there", MenuBar.shown([credits], chosen) == [credits])
+    chosen.set("never", forKey: Credits.setting)
+    check("turned off there", MenuBar.shown([credits], chosen).isEmpty)
+    chosen.removeObject(forKey: Credits.setting)
+    check("three circles are drawn", Icon.image(.running, limits: [credits] + both).size.width == Icon.image(.running, limits: both).size.width + 22)
+}
+
+// Claude Code's login
+@MainActor func login(_ text: String, status: Int32 = 0) -> Credits.Login { Credits.login(status, Data(text.utf8), now: now) }
+check("a login", login(#"{"claudeAiOauth":{"accessToken":"t","expiresAt":1800000001000}}"#) == .token("t"))
+check("one that has expired", login(#"{"claudeAiOauth":{"accessToken":"t","expiresAt":1800000000000}}"#) == .expired)
+check("none", login("", status: 44) == .missing && login("{}") == .missing && login("{}", status: 51) == .refused)
+
+// Running a program
+check("its output and status", { let done = run("/bin/sh", ["-c", "echo hi; exit 3"]); return done.status == 3 && done.output == "hi\n" }())
+check("one that isn't there", run("/no/such/program", []).status == nil)
+check("a long output", run("/bin/sh", ["-c", "yes | head -c 300000"]).output.count == 300_000)
+@MainActor func timed(_ command: String, timeout: TimeInterval) -> (done: Finished, seconds: TimeInterval) {
+    let start = Date(), done = run("/bin/sh", ["-c", command], timeout: timeout)
+    return (done, Date().timeIntervalSince(start))
+}
+let leaves = timed("sleep 4 & echo left", timeout: 3)
+check("it doesn't wait for what a program leaves running", leaves.done.status == 0 && leaves.done.output == "left\n" && leaves.seconds < 2)
+let marker = FileManager.default.temporaryDirectory.appending(path: "ambertile-test-\(UUID().uuidString)")
+let hangs = timed("(sleep 2; touch '\(marker.path)') ; echo never", timeout: 0.5)
+check("one that takes too long is stopped", hangs.done.status == nil && hangs.seconds < 1.8)
+Thread.sleep(forTimeInterval: 2)
+check("with what it had started", !FileManager.default.fileExists(atPath: marker.path))
+
+// What the plugin's engine really writes
+let engine = try! Snapshot.parse(Snapshot.text(URL(fileURLWithPath: CommandLine.arguments[3], isDirectory: true)))
+check("its sessions are read", !engine.live.isEmpty && !engine.left.isEmpty && !engine.settings.isEmpty)
+check("and some can be gone to", engine.live.contains { $0.hasTab } && engine.left.allSatisfy { !$0.hasTab })
+
+check("and which ones are pinned", engine.ended.contains { $0.pinned } && engine.ended.contains { !$0.pinned } && !engine.pin.isEmpty)
+
+// What is worth a notification about a session
+@MainActor func snapshot(_ state: String, ask: String = "", finished: Double = 0, failure: String = "", left: Bool = false) -> Snapshot {
+    let file = URL(fileURLWithPath: CommandLine.arguments[3]).appending(path: "sessions.json")
+    var all = try! JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+    var one = (all["live"] as! [[String: Any]])[0]
+    one.merge(["sid": "one", "state": state, "ask": ask, "finishedTs": finished, "failure": failure, "stop": left ? "stop" : ""]) { $1 }
+    all["live"] = left ? [] : [one]
+    all["left"] = left ? [one] : []
+    return try! Snapshot.parse(String(decoding: JSONSerialization.data(withJSONObject: all), as: UTF8.self))
+}
+MainActor.assumeIsolated {
+    @MainActor func news(_ before: Snapshot, _ now: Snapshot) -> [Notices.Kind] { Notices.news(before, now).map(\.kind) }
+    let running = snapshot("running")
+    check("it waits", news(running, snapshot("waiting", ask: "Allow?")) == [.waiting])
+    check("once", news(snapshot("waiting", ask: "Allow?"), snapshot("waiting", ask: "Allow?")).isEmpty)
+    check("and for something else", news(snapshot("waiting", ask: "Allow?"), snapshot("waiting", ask: "And this?")) == [.waiting])
+    check("it asks", news(running, snapshot("asked", ask: "Which?", finished: 5)) == [.asked])
+    check("it finishes", news(running, snapshot("idle", finished: 5)) == [.finished])
+    check("it fails", news(running, snapshot("idle", finished: 5, failure: "Rate limit")) == [.failed])
+    check("an interrupted turn isn't news", news(running, snapshot("idle")).isEmpty
+        && news(snapshot("running", finished: 5), snapshot("idle", finished: 5)).isEmpty)
+    check("nor is one without a terminal", news(running, snapshot("waiting", ask: "Allow?", left: true)).isEmpty)
+}
+
+// Who asked the app to open again
+let service = pid_t(run("/usr/bin/pgrep", ["-x", "usernoted"]).output.split(separator: "\n").first ?? "")
+if let service { check("a click on a notification", Notices.areSent(by: service)) }
+check("another program, or one that is gone", !Notices.areSent(by: getpid()) && !Notices.areSent(by: 0))
+
+// Why the status line wasn't changed
+MainActor.assumeIsolated {
+    check("the script's own reason, after what the shell printed", Usage.problem(Finished(status: 3, output: "hello\n\nNot now.\n")) == "Not now.")
+    check("no Python", Usage.problem(Finished(status: 127, output: "hello")).contains("Python 3"))
+    check("anything else isn't blamed on Python", !Usage.problem(Finished(status: 1)).contains("Python") && !Usage.problem(Finished()).contains("Python"))
+    check("no reason when it worked", Usage.problem(Finished(status: 0, output: "hello")).isEmpty)
+}
+
+// All of it, with a home of its own
+let home = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true), script = URL(fileURLWithPath: CommandLine.arguments[1])
+let settings = home.appending(path: ".claude/settings.json"), sessions = home.appending(path: ".claude/ambertile-usage/sessions")
+try! FileManager.default.createDirectory(at: home.appending(path: ".claude"), withIntermediateDirectories: true)
+let original = "{\n  \"statusLine\": {\"type\": \"command\", \"command\": \"echo mine\"}\n}\n"
+try! Data(original.utf8).write(to: settings)
+@MainActor func text() -> String { (try? String(contentsOf: settings, encoding: .utf8)) ?? "" }
+@MainActor func save(_ name: String, _ percentage: Double, daysOld: Double = 0) {
+    let file = sessions.appending(path: name), resets = Date().timeIntervalSince1970 + 3600
+    try! Data("{\"five_hour\":{\"used_percentage\":\(percentage),\"resets_at\":\(resets)}}".utf8).write(to: file, options: .atomic)
+    try! FileManager.default.setAttributes([.modificationDate: Date() - daysOld * 86_400], ofItemAtPath: file.path)
+}
+Task { @MainActor in
+    @MainActor func until(_ what: String, _ test: () -> Bool) async {
+        for _ in 0..<200 where !test() { try? await Task.sleep(nanoseconds: 25_000_000) }
+        check(what, test())
+    }
+    let usage = Usage(home: home, defaults: chosen, script: script)
+    check("off at first, and nothing is touched", !usage.isOn && usage.limits.isEmpty && text() == original)
+    await usage.turn(true)
+    check("turned on", usage.isOn && usage.isConnected && usage.problem.isEmpty && text().contains("ambertile-usage/statusline-bridge"))
+    check("without numbers yet", usage.limits.map(\.number) == ["–", "–"])
+    save("a.json", 41)
+    await until("a saved limit shows", { usage.limits.map(\.number) == ["41", "–"] })
+    save("b.json", 43)
+    save("old.json", 99, daysOld: 8.1)
+    await until("so does a higher one, and an old file goes", {
+        usage.limits[0].number == "43" && !FileManager.default.fileExists(atPath: sessions.appending(path: "old.json").path) })
+    try! Data(#"{"statusLine": {"type": "command", "command": "echo other"}}"#.utf8).write(to: settings)
+    usage.check()
+    check("another status line is noticed", usage.isOn && !usage.isConnected)
+    await usage.turn(true)
+    check("and connected again", usage.isConnected)
+    await usage.turn(false)
+    check("turned off, that one is back", !usage.isOn && usage.limits.isEmpty && text().contains("echo other"))
+    try! Data("{oops".utf8).write(to: settings)
+    await usage.turn(true)
+    check("a broken file is left alone, and the reason shown", !usage.isOn && usage.problem.contains("valid JSON") && text() == "{oops")
+
+    // Pinning runs the plugin's command with the id as an argument, and says if nothing came of it
+    let pins = home.appending(path: "pins"), told = home.appending(path: "told")
+    try! FileManager.default.createDirectory(at: pins, withIntermediateDirectories: true)
+    let file = URL(fileURLWithPath: CommandLine.arguments[3]).appending(path: "sessions.json")
+    var data = try! JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+    var one = (data["live"] as! [[String: Any]])[0]
+    one.merge(["sid": "a$(b)", "pinned": false]) { $1 }
+    data["live"] = [one]
+    data["pin"] = "printf '%s,' >> '\(told.path)'"
+    try! JSONSerialization.data(withJSONObject: data).write(to: pins.appending(path: "sessions.json"))
+    let model = Model(pins)
+    var refused: [String] = []
+    let listening = model.notPinned.sink { refused.append($0) }
+    model.pin("a$(b)", true)
+    await until("a session that stays unpinned is reported", { refused == ["a$(b)"] })
+    model.pin("a$(b)", false)
+    await until("the command gets the id as it is, and whether to unpin", {
+        (try? String(contentsOf: told, encoding: .utf8)) == "a$(b),--off,a$(b)," })
+    model.pin("unknown", true)
+    check("nothing is run for an unknown one", refused == ["a$(b)", "unknown"])
+    listening.cancel()
+
+    // When it asks for the usage credits
+    final class Asked: @unchecked Sendable { var tokens: [String] = []; var logins = 0; var fails = false }
+    let asked = Asked(), body = Data("{\"extra_usage\":\(euros)}".utf8)
+    @MainActor func make() -> Credits {
+        Credits(defaults: chosen, login: { asked.logins += 1; return .token("t") }, ask: { token in
+            asked.tokens.append(token)
+            if asked.fails { throw URLError(.notConnectedToInternet) }
+            return (200, body)
+        })
+    }
+    let credits = make()
+    credits.watched = [.panel]
+    await credits.refresh(moved: false, now: now)
+    check("off at first, so no login is read and nothing sent", !credits.isOn && asked.logins == 0 && asked.tokens.isEmpty)
+    credits.turn(true)
+    await credits.refresh(moved: false, now: now)
+    check("turned on, it asks with the login", asked.tokens == ["t"] && credits.reading == fourOfTen && make().isOn)
+    credits.turn(false)
+    credits.turn(true)
+    await credits.refresh(moved: false, now: now + 299)
+    check("not again within 5 minutes", asked.tokens.count == 1 && asked.logins == 1)
+    asked.fails = true
+    await credits.refresh(moved: false, now: now + 300)
+    check("a failure keeps the last answer", asked.tokens.count == 2 && credits.problem == .offline && credits.reading == fourOfTen)
+    await credits.refresh(moved: false, now: now + 400)
+    check("and waits as long", asked.tokens.count == 2)
+    asked.fails = false
+    chosen.set("never", forKey: Credits.setting)
+    credits.watched = []
+    await credits.refresh(moved: false, now: now + 900)
+    check("not while nobody can see it", asked.tokens.count == 2 && asked.logins == 2)
+    credits.watched = [.window]
+    await credits.refresh(moved: false, now: now + 900)
+    check("but with the window open", asked.tokens.count == 3 && credits.problem == nil)
+    await credits.refresh(moved: true, now: now + 1800)
+    check("never with the login of another folder", asked.tokens.count == 3 && credits.problem == .moved)
+    chosen.removeObject(forKey: Credits.setting)
+
+    try! Data(original.utf8).write(to: settings)
+    let all = Usage(home: home, defaults: chosen, credits: make(), script: script)
+    all.isShown(.panel, true)
+    check("none without the limits", all.limits.isEmpty)
+    await all.turn(true)
+    await until("with them, they come first", { all.limits.map(\.title) == ["Usage credits", "5-Hour", "7-Day"] && all.limits[0].number == "40" })
+    all.turnCredits(false)
+    await until("turned off, they go", { all.limits.map(\.title) == ["5-Hour", "7-Day"] })
+    await all.turn(false)
+    try! Data("{oops".utf8).write(to: settings)
+
+    // With CLAUDE_CONFIG_DIR, Claude Code's settings are somewhere else. The plugin says where.
+    let other = home.appending(path: "my claude"), theirs = other.appending(path: "settings.json")
+    try! FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+    try! Data(original.utf8).write(to: theirs)
+    var latest = other.path
+    let moved = Usage(home: home, defaults: chosen, claudeDir: { latest }, script: script)
+    @MainActor func there() -> String { (try? String(contentsOf: theirs, encoding: .utf8)) ?? "" }
+    await moved.turn(true)
+    check("connected in Claude Code's own folder", moved.isConnected && there().contains("statusline-bridge") && text() == "{oops")
+    latest = home.appending(path: ".claude").path
+    moved.check()
+    check("and stays so when another folder is used next", moved.isConnected)
+    await moved.turn(false)
+    check("and is put back there", there() == original)
+    chosen.removePersistentDomain(forName: "ambertile-tests")
+    print(failed == 0 ? "All passed" : "\(failed) failed")
+    exit(failed == 0 ? 0 : 1)
+}
+RunLoop.main.run()
