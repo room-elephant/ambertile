@@ -943,8 +943,8 @@ class TestProcesses(unittest.TestCase):
                 (["/bin/zsh", self.IDEA], "IntelliJ IDEA"),
                 (["-zsh", "/usr/bin/login", "/A/Orca.app/Contents/R/Orca Terminal Host.app/x"],
                  "Orca"),
-                (["node", "/Applications/Obsidian.app/Contents/Frameworks/"
-                  "Obsidian Helper (Renderer).app/Contents/MacOS/Obsidian Helper (Renderer)",
+                (["node", ("/Applications/Obsidian.app/Contents/Frameworks/"
+                           "Obsidian Helper (Renderer).app/Contents/MacOS/Obsidian Helper (Renderer)"),
                   "/Applications/Obsidian.app/Contents/MacOS/Obsidian"], "Obsidian"),
                 (["/Applications/IntelliJ IDEA.app/Contents/plugins/air-plugin/air-session"],
                  "JetBrains Air"),
@@ -1096,7 +1096,7 @@ class TestProcesses(unittest.TestCase):
             try:
                 os.kill(pid, 9)
             except ProcessLookupError:
-                pass
+                pass    # the test stopped it
         self.addCleanup(stop)
         return str(pid)
 

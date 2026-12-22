@@ -884,6 +884,15 @@
       return g;
     }
 
+    /** What a session that isn't running says under its title, in the app. */
+    function about(s) {
+      const prompt = said(s.prompt);
+      if (s.stop === "") return VIEW === "panel" && s.name ? [] : prompt;
+      if (VIEW === "panel" && s.ask !== "") return [];
+      if (s.need) return [quote(s.need)];
+      return prompt.length || s.resume ? prompt : ["Nothing to resume"];
+    }
+
     // The same for the macOS app. Its panel shows less: no prompts, unless nothing else
     // says what a session is about.
     const APP_DRAW = {
@@ -891,17 +900,14 @@
         return needed(s, twin, box("foot", where(s), go()), el("p", "told"));
       },
       row: function (s, twin) {
-        const left = s.stop !== "", asks = left && s.ask !== "", prompt = said(s.prompt);
-        const text = left ? (VIEW === "panel" && asks ? [] : s.need ? [quote(s.need)]
-          : prompt.length || s.resume ? prompt : ["Nothing to resume"])
-          : VIEW === "panel" && s.name ? [] : prompt;
+        const left = s.stop !== "", asks = left && s.ask !== "";
         const since = s.state === "running" ? age("Time on this turn", s.turnTs)
           : s.state === "ended" ? age("Ended", s.endedTs) : age("Last active", s.ts);
         if (left && s.state === "waiting") since.replaceChildren(time("Waiting", s.ts, ""));
         if (left && s.state === "asked") since.replaceChildren(time("Asked", s.ts, ""));
         return [art(s, "badge", BADGE_TILES), box("facts",
           box("what", heading(s, twin), ...failure(s), ...expiry(s), ...(asks ? [ask(s)] : []),
-            ...(s.state === "running" ? [step(s)] : line(text)),
+            ...(s.state === "running" ? [step(s)] : line(about(s))),
             ...tasks(s), el("p", "told")),
           box("end", since), where(s), go(), ...copies(s))];
       } };

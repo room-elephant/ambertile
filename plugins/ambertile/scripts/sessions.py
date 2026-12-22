@@ -171,7 +171,7 @@ def save_live(path, read, changes):
             record.update(changes)
             status_io.atomic_write(path, record)
     except OSError:
-        pass
+        pass    # the next rebuild finds it out again
 
 
 def is_local(platform):
@@ -359,7 +359,7 @@ def save_crash(path, pid, procs, ended_ts):
                 record["ended_ts"] = ended_ts
                 status_io.atomic_write(path, record)
     except OSError:
-        pass
+        pass    # the card says ended all the same, and the next rebuild tries again
 
 
 def ended_since(record, now):
@@ -405,7 +405,7 @@ def delete_expired(path, now, hours, conversation, data_dir):
                     and is_expired(record, now, hours, conversation)):
                 os.remove(path)
     except OSError:
-        pass
+        pass    # kept too long rather than lost, until the next rebuild
 
 
 def tidy_pins(data_dir):
@@ -421,7 +421,7 @@ def tidy_pins(data_dir):
             if kept != pins:
                 status_io.write_pins(data_dir, kept)
     except OSError:
-        pass
+        pass    # a pin without a record does no harm
 
 
 def keep_ended(path, s, now, hours, data_dir, pins):
