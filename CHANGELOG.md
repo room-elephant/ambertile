@@ -2,6 +2,9 @@
 
 What changes for you, newest first.
 
+## 0.1.2
+- The app also builds with Xcode 16.4, where installing it failed.
+
 ## 0.1.1
 - Nothing you will notice: some code is easier to read.
 

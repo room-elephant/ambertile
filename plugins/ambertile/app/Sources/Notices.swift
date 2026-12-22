@@ -1,6 +1,6 @@
 import AppKit
 import Combine
-import UserNotifications
+@preconcurrency import UserNotifications
 
 /// macOS notifications, for what the page shows as needing the user, for turns that ended, and for a limit
 /// that is almost reached.
