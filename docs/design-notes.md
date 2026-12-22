@@ -401,6 +401,8 @@ both at once.
 - **Opening the app again shows the window,** as macOS hides menu bar icons that don't fit, such as behind the notch.
   A click on a notification makes macOS send the same event, so the window came up along with the session's tab. The sender tells
   them apart: macOS's own `usernoted`. If it can't be told, the window opens.
+- **`UserNotifications` is imported with `@preconcurrency`.** Without it Xcode 16.4 refuses to read the notification
+  settings, though Swift 6.3.3 builds it. CI's Mac job stays on the older Xcode to find such things.
 - **A method is never passed to `Binding(set:)` as it is.** With Swift 6.3.3 that crashed the compiler. A closure doesn't.
 
 ### Claude's limits are in the app, not in the plugin

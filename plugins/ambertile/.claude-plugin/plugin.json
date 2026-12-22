@@ -1,7 +1,7 @@
 {
   "name": "ambertile",
   "displayName": "Ambertile",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Know which Claude Code session needs you: all of them in the macOS menu bar, or on a page in your browser.",
   "author": { "name": "João Borges" },
   "license": "MIT",
