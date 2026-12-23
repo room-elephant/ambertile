@@ -61,6 +61,7 @@ tests/                                  kept out of the plugin folder, which is 
 ├── test_app_install.py                 what `/ambertile:dashboard` prints, and when the app can't be installed
 ├── macos_app/test.sh                   the app's code, all but what needs a click; needs a Mac
 ├── test_statusline.py                  the app's status line step, and the script that connects it
+├── requirements.txt                    the versions of Playwright and what it needs
 ├── test_page.py                        the page in Chrome, or in WebKit; needs Playwright
 ├── mock_dashboard.py                   opens a dashboard with every use case on it
 └── test_mock_dashboard.py              fails when a state or field has no case there
@@ -87,7 +88,7 @@ python3 -m unittest discover tests   # from the repo root; only test_page.py nee
 - **Work in a copy.** The installed plugin can run straight from this folder, so unfinished edits reach the
   real dashboard.
 - **Tests that build need a scratch `HOME`,** or the developer's own sessions turn up in them.
-- **After changing `web/index.html`,** `pip install playwright` in a virtual environment and run the tests from
+- **After changing `web/index.html`,** `pip install -r tests/requirements.txt` in a virtual environment and run the tests from
   there, or `test_page.py` is skipped. Run it with `PAGE_BROWSER=webkit` too, as the app uses that. Then run `python3 tests/mock_dashboard.py` and look at both themes and a
   narrow window, as no test judges looks.
 - **When a card can show something new, add a case to the mock dashboard.** It sends events through the real

@@ -12,6 +12,7 @@ jobs:
   engine:
     name: Engine tests
     runs-on: ubuntu-24.04  # the newest with a Python 3.9 build
+    timeout-minutes: 10  # a download can hang, and GitHub's own limit is 6 hours
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
@@ -30,6 +31,7 @@ jobs:
       matrix:
         browser: [chrome, webkit]  # what the macOS app draws the page with
     runs-on: ubuntu-24.04  # the newest with a Python 3.9 build
+    timeout-minutes: 10
     env:
       PAGE_BROWSER: ${{ matrix.browser }}
       REQUIRE_PAGE_TESTS: "1"  # fail, rather than skip, if Playwright or Chrome is missing
@@ -38,7 +40,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.9"
-      - run: pip install playwright
+      - run: "pip install --only-binary :all: --require-hashes -r tests/requirements.txt"
       - if: matrix.browser == 'webkit'
         run: playwright install --with-deps webkit
       - run: python -m unittest discover tests -p test_page.py
@@ -46,6 +48,7 @@ jobs:
   mac:
     name: macOS app and engine tests
     runs-on: macos-15
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       # The Mac's own Python, which is what the plugin runs with.

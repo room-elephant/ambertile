@@ -1,7 +1,7 @@
 """The page in a real browser, with made-up sessions.
 
 Needs Playwright and Google Chrome, and is skipped without them:
-    pip install playwright
+    pip install -r tests/requirements.txt
 With REQUIRE_PAGE_TESTS=1, as in CI, a missing one fails the run instead. With PAGE_BROWSER=webkit
 they run in WebKit, which is what the macOS app draws the page with:
     playwright install webkit
