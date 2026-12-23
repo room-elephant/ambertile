@@ -1,6 +1,6 @@
 version: 2
 updates:
-  # The only dependencies: the plugin and the app have none.
+  # The plugin and the app have no dependencies, and tests/requirements.txt tells why it isn't here.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

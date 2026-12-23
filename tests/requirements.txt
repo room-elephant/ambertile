@@ -1,0 +1,6 @@
+# What test_page.py needs, and what that needs in turn. These are the newest for Python 3.9, which the tests run
+# with, as Playwright 1.61 and later need 3.10. So Dependabot isn't asked to update them.
+playwright==1.60.0
+greenlet==3.2.5
+pyee==13.0.1
+typing_extensions==4.16.0
