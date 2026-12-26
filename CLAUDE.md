@@ -30,8 +30,9 @@ docs/
 ├── guide.md                            what the user sees, and what is saved
 ├── how-it-works.md                     the flow, the states, what Claude Code reports
 ├── design-notes.md                     why the rules below exist, and what was tried
-├── app.png                             the README's pictures, both with the mock dashboard's sessions. In this one the
-│                                       menu bar and the notifications are drawn
+├── demo.gif                            the README's pictures, all with the mock dashboard's sessions. In this one all but
+│                                       the panel is drawn
+├── app.png                             in this one the menu bar and the notifications are drawn
 └── dashboard.png
 plugins/ambertile/
 ├── .claude-plugin/plugin.json          raise `version` with every plugin change, or installs won't update

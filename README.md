@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/app.png" width="860" alt="The menu bar icon, solid amber with the number 2. Its panel says that two sessions need you, and lists them first, above the running ones. Beside it are three notifications: one session needs your permission, one needs your answer, and one has finished.">
+  <img src="docs/demo.gif" width="860" alt="The menu bar icon turns amber with the number 2, and two notifications say which sessions need you. A click on Open in the first goes to its tab in iTerm, where you approve a command, and the icon counts 1. A click on the icon opens the panel with Claude's limits and the other session, which has a question. A click on it opens its tab, you answer, and the icon goes back to plain.">
 </p>
 
 - **See who is waiting.** The icon turns amber and counts the sessions that need you. Click it to read what each one asks.
@@ -42,6 +42,10 @@ Then run `/reload-plugins` there, and in every other session that is open.
 ```
 /ambertile:app
 ```
+
+<p align="center">
+  <img src="docs/app.png" width="860" alt="The menu bar icon, solid amber with the number 2. Its panel says that two sessions need you, and lists them first, above the running ones. Beside it are three notifications: one session needs your permission, one needs your answer, and one has finished.">
+</p>
 
 That's it. Every session shows up by itself, also those that were already open.
 
