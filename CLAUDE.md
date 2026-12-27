@@ -185,7 +185,7 @@ Around that:
 - **An unknown status means "can't tell",** and the event decides.
 - **The corrected state is saved, not only shown,** but never over `asked`.
 - **Only `Stop` can tell that a reply is a question.** An idle status or notification must not replace `asked`.
-- **A failed turn is a line on an idle card,** not a state, and never amber. Save only the error's code.
+- **A failed turn is a red label on an idle card,** not a state, and never amber. Save only the error's code.
 - **A subagent counts as running, a background command doesn't.**
 - **A compaction is a line on the card, not a state or a new session.** The hook leaves the record alone for its
   `SessionStart`, and the builder doesn't take its `busy` for a turn.

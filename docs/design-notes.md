@@ -161,6 +161,8 @@ registry does in `pidDomain`.
   API error, 8 of the 9 errors a rate limit.
 - **A line on an idle card, not a state, and not amber.** The session doesn't wait for an answer, and a rate limit
   would light up every open session at once, with nothing to do but wait.
+- **In a red label.** As a bold line it looked like part of the title and was missed. Red doesn't ask for the user as
+  amber does, and the headline still doesn't count it.
 - **Only the error's code is kept,** as the rest of the event quotes the error, which may hold anything.
 
 ### The question and the step
