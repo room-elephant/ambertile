@@ -20,8 +20,8 @@ asked, unless there is something more useful to say, such as the step one is at.
 - **One that needs you** shows Claude's question, or what it wants permission for, in large type. It is solid amber when it's
   *waiting*, since it can't go on without you. One with only a question has a pale amber label.
 - **A running one** shows the step it's at, such as “Run the tests”, and how long it has been on this turn.
-- **The others** show how long since they last did anything, or since they ended. If the last turn failed, it says why, such as
-  *Stopped: rate limit*.
+- **The others** show how long since they last did anything, or since they ended. If the last turn failed, a red label says
+  why, such as *Stopped: rate limit*.
 - **Unnamed session** means it has only Claude Code's default name, which just repeats the repo. Two sessions with the same name
   and repo also show their id.
 

@@ -2,6 +2,9 @@
 
 What changes for you, newest first.
 
+## 0.1.3
+- Why a session's last turn failed, such as *Stopped: server error*, now stands out in a red label.
+
 ## 0.1.2
 - The app also builds with Xcode 16.4, where installing it failed.
 

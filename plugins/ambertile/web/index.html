@@ -19,6 +19,8 @@
     --line: light-dark(#e2e0db, #303035);
     --amber: #ffbe1a;
     --asked: light-dark(#ffe9b3, #4f3c0c);
+    --failed: light-dark(#fde0dd, #5c1f1b);
+    --on-failed: light-dark(#a81812, #ffc2bc);
     --on-amber: #17171a;
     --on-amber-soft: #4c3800;
     --page: 1280px;
@@ -80,7 +82,10 @@
   .id { margin-left: 6px; font: 12px var(--mono); color: var(--soft); }
   .line { margin: 1px 0 0; font-size: 13px; color: var(--soft);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .failure, .expiry { margin: 1px 0 0; font-size: 14px; font-weight: 700; }
+  .expiry { margin: 1px 0 0; font-size: 14px; font-weight: 700; }
+  /* As wide as its words. Red, as amber would say that the session needs the user. */
+  .failure { width: fit-content; margin: 3px 0 2px; padding: 1px 9px; border-radius: 99px;
+    background: var(--failed); color: var(--on-failed); font-size: 13px; font-weight: 700; }
   .since { position: relative; flex: none; font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; }
 
   /* After the time, where the app has its pin. A row with one is a little wider there. */
@@ -202,7 +207,7 @@
   }
   /* Colours of the user's own, which leave out backgrounds: the cards get an edge instead. */
   @media (forced-colors: active) {
-    #needs .row, #running-section, .due, .note { border: 1px solid; }
+    #needs .row, #running-section, .due, .note, .failure { border: 1px solid; }
     .art, .tasks .cursor { forced-color-adjust: none; }
   }
   /* The macOS app's panel and window. The same sessions, in the system's font and colours. */
@@ -235,7 +240,8 @@
   .app .step, .app .line { margin: 0; font-size: 12.5px; line-height: 17px; white-space: normal;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .app .step:empty { display: none; }
-  .app .failure, .app .expiry, .app .told { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.35; }
+  .app .failure { margin: 1px 0; padding: 1px 8px; font-size: 11.5px; font-weight: 600; line-height: 16px; }
+  .app .expiry, .app .told { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.35; }
   .app .told { font-size: 12px; line-height: 17px; }
   .app .told:empty { display: none; }
   .app .tasks { margin: 0; gap: 2px; font-size: 12px; font-weight: 500; line-height: 17px; }
