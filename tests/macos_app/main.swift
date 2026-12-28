@@ -229,6 +229,15 @@ let service = pid_t(run("/usr/bin/pgrep", ["-x", "usernoted"]).output.split(sepa
 if let service { check("a click on a notification", Notices.areSent(by: service)) }
 check("another program, or one that is gone", !Notices.areSent(by: getpid()) && !Notices.areSent(by: 0))
 
+// Where the app's windows go back to after a click on a notification
+MainActor.assumeIsolated {
+    func places(_ ours: [Int], _ all: [Int]) -> [[Int]] { Behind.places(of: ours, in: all).map { [$0.window, $0.above] } }
+    check("a window behind others", places([3], [1, 2, 3, 4]) == [[3, 2]])
+    check("the frontmost stays", places([1], [1, 2]).isEmpty)
+    check("two, from front to back", places([4, 3], [1, 3, 4]) == [[3, 1], [4, 3]])
+    check("one that isn't on screen", places([9], [1, 2]).isEmpty && places([9], []).isEmpty)
+}
+
 // Why the status line wasn't changed
 MainActor.assumeIsolated {
     check("the script's own reason, after what the shell printed", Usage.problem(Finished(status: 3, output: "hello\n\nNot now.\n")) == "Not now.")

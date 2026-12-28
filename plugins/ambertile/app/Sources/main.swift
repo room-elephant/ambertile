@@ -14,11 +14,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.dashboard = dashboard
     }
 
+    func applicationWillBecomeActive(_ notification: Notification) { Behind.shared.hold() }
+
     /// Opening the app again, from Finder for example. macOS hides the icon when the menu bar is full,
-    /// and then there is no other way in. A click on a notification gets here too, and opens what it is about by itself.
+    /// and then there is no other way in. A click on a notification gets here too, and opens what it is about by itself,
+    /// so a window that is behind others stays there.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         let sender = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))
-        if !Notices.areSent(by: sender?.int32Value ?? 0) { dashboard?.open() }
+        if Notices.areSent(by: sender?.int32Value ?? 0) { Behind.shared.putBack() } else { dashboard?.open() }
         return false
     }
 

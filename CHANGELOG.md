@@ -2,6 +2,11 @@
 
 What changes for you, newest first.
 
+## 0.2.1
+
+- Clicking a notification no longer brings an open dashboard window to the front, only the session's tab. Update the app:
+  `/ambertile:app`.
+
 ## 0.2.0
 
 - The app can keep your Mac awake while a session's background command runs, such as a long build. Turn on "Let sessions keep the
