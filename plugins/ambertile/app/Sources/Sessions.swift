@@ -7,6 +7,9 @@ struct Session: Decodable, Identifiable {
     let ask, need, failure, stop: String
     let finishedTs: Double
     let pinned: Bool
+    /// What its background commands do, and those of their processes that the engine found.
+    let commands: [String]
+    let processes: [Command]
 
     var id: String { sid }
     /// Only a live session in an app has a tab to go to. The page decides it alike.

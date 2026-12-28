@@ -9,14 +9,16 @@ import SwiftUI
 final class Settings: NSObject, NSWindowDelegate {
     private let model: Model
     private let usage: Usage
+    private let awake: Awake
     private let notices: Notices
     private(set) var window: NSWindow?
 
     private var watching: AnyCancellable?
 
-    init(_ model: Model, _ usage: Usage, _ notices: Notices) {
+    init(_ model: Model, _ usage: Usage, _ awake: Awake, _ notices: Notices) {
         self.model = model
         self.usage = usage
+        self.awake = awake
         self.notices = notices
         super.init()
         // The menu bar has its own appearance, so the icon isn't affected.
@@ -32,7 +34,7 @@ final class Settings: NSObject, NSWindowDelegate {
             tabs.tabStyle = .toolbar
             tabs.canPropagateSelectedChildViewControllerTitle = false
             tabs.tabViewItems = [
-                Self.tab("General", "gearshape", GeneralSettings(model: model)),
+                Self.tab("General", "gearshape", GeneralSettings(model: model, awake: awake)),
                 Self.tab("Menu bar", "menubar.rectangle", MenuBarSettings(usage: usage)),
                 Self.tab("Notifications", "bell", NoticeSettings(usage: usage, notices: notices)),
             ]
@@ -64,9 +66,10 @@ final class Settings: NSObject, NSWindowDelegate {
     }
 }
 
-/// "Open at login" and the Dock are the app's own. The others are the plugin's, as they count in a browser too.
+/// The theme and the time are the plugin's, as they count in a browser too.
 struct GeneralSettings: View {
     @ObservedObject var model: Model
+    @ObservedObject var awake: Awake
     @AppStorage(NSApplication.dock) private var dock = true
     @State private var login = SMAppService.mainApp.status
     @State private var loginProblem = ""
@@ -90,6 +93,12 @@ struct GeneralSettings: View {
                     Text("While a window is open. Without it, Cmd-Tab doesn't find the app either, and you open it from the menu bar.")
                 }
                 .onChange(of: dock) { NSApp.dockChanged() }
+            }
+            Section {
+                Toggle(isOn: Binding(get: { awake.state.isAllowed }, set: { awake.allow($0) })) {
+                    Text("Let sessions keep the Mac awake")
+                    Text("Adds a cup to sessions at work. Click one, and the Mac stays awake while a background command of that session runs.\nFor at most 2 hours per command, and not on battery below 20%. Closing the lid still puts the Mac to sleep.")
+                }
             }
             Section {
                 PluginSetting(model: model, setting: "theme", title: "Theme",

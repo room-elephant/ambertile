@@ -91,7 +91,7 @@
   /* After the time, where the app has its pin. A row with one is a little wider there. */
   .pin-mark { margin-left: 4px; }
   .list .since:has(> .pin-mark) { width: auto; min-width: 50px; }
-  .pin-mark svg, .pin svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.1;
+  .pin-mark svg, .pin svg, .cup svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.1;
     stroke-linecap: round; stroke-linejoin: round; }
   .pin-mark svg { translate: 0 1px; }
   .pin-mark svg, .pin.on svg { fill: currentColor; }
@@ -274,16 +274,28 @@
   /* A button can't be inside another, so the pin lies over the session, above the arrow. The time is where it always
      was, and makes room only while the pin shows: slid aside, so that nothing else on the session moves. */
   .held { position: relative; --right: 2px; --top: 4px; }
-  .pin { position: absolute; right: var(--right); top: var(--top); display: grid; place-items: center;
+  .pin, .cup { position: absolute; right: var(--right); top: var(--top); display: grid; place-items: center;
     width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: none;
     color: var(--ink); opacity: 0; cursor: default; }
-  .pin { transition: opacity .2s; }
-  .held:hover > .pin, .pin:is(.on, :focus-visible) { opacity: 1; }
+  .pin, .cup { transition: opacity .2s; }
+  .held:hover > :is(.pin, .cup), :is(.pin, .cup):is(.on, :focus-visible) { opacity: 1; }
+  /* The cup is left of the pin. Without steam it is off, and full while the Mac is kept awake. Never amber. */
+  .cup { right: calc(var(--right) + 20px); }
+  .cup[hidden] { display: none; }
+  .cup:not(.on) { color: var(--soft); }
+  .cup:not(.on) .steam { display: none; }
+  .cup.full .body { fill: currentColor; }
+  .app .awake { margin: 0; font-size: 12px; line-height: 17px; color: var(--soft); }
+  .app .awake:empty { display: none; }
   .held :is(.facts > .end, .head > .since) { transition: translate .2s ease; }
   .held:is(:hover, :has(> .pin:is(.on, :focus-visible))) :is(.facts > .end, .head > .since) { translate: -18px 0; }
-  @media (prefers-reduced-motion: reduce) { .pin, .held :is(.facts > .end, .head > .since) { transition: none; } }
-  .pin:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
-  .held:has(> .waiting) > .pin { color: var(--on-amber); }
+  .held:has(> .cup:not([hidden])):is(:hover, :has(> .cup:is(.on, :focus-visible))) :is(.facts > .end, .head > .since) { translate: -38px 0; }
+  @media (prefers-reduced-motion: reduce) { .pin, .cup, .held :is(.facts > .end, .head > .since) { transition: none; } }
+  :is(.pin, .cup):hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+  .held:has(> .waiting) > :is(.pin, .cup.on) { color: var(--on-amber); }
+  .held:has(> .waiting) > .cup:not(.on) { color: var(--on-amber-soft); }
+  /* Room for both beside a title that fills its line. */
+  .app .held:has(> .cup:not([hidden])) .facts, .app #needs .held:has(> .cup:not([hidden])) .head { column-gap: 38px; }
   .app .badge { width: 26px; height: 26px; grid: repeat(2, 13px) / repeat(2, 13px); }
   /* Wide enough for the time to slide aside, beside a title that fills its line. */
   .facts { position: relative; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 18px; }
@@ -308,7 +320,7 @@
   .app #needs button.row.waiting:is(:hover, :focus-visible, .opening), .app #needs .held:hover > button.row.waiting {
     background: color-mix(in srgb, var(--ink) 8%, var(--amber)); }
   .app #needs .body { gap: 5px; padding: 11px 13px; }
-  .app #needs .head { flex-wrap: nowrap; align-items: flex-start; gap: 18px; }
+  .app #needs .head { flex-wrap: nowrap; align-items: flex-start; column-gap: 18px; }
   .app #needs .due { padding: 2px 8px; font-size: 11px; line-height: 15px; font-weight: 600; }
   .app #needs .ask { font: 700 15px/1.25 var(--sans); letter-spacing: -.01em; text-wrap: pretty; }
   .app #needs .line { font-size: 12px; line-height: 1.4; }
@@ -414,6 +426,9 @@
     .window .wide .copies { order: 1; margin: 0; }
     .window .wide .row .where { order: 2; padding: 0; flex: 0 1 190px; flex-direction: column; gap: 1px; }
     .window .wide .end { order: 3; flex: 0 0 34px; align-self: flex-start; text-align: right; }
+    /* Room for a cup on every idle row, or the places would no longer be in one column. No ended one has a cup. */
+    .window #idle .held .facts { column-gap: 14px; }
+    .window.cups #idle .end { flex-basis: 54px; }
   }
 </style>
 <script>
@@ -486,6 +501,7 @@
 <template id="gear-icon"><svg viewBox="0 0 12 12" aria-hidden="true"><path stroke-width="1" d="M4.93 2.14L5.09 0.68L6.91 0.68L7.07 2.14L7.97 2.52L9.12 1.59L10.41 2.88L9.48 4.03L9.86 4.93L11.32 5.09L11.32 6.91L9.86 7.07L9.48 7.97L10.41 9.12L9.12 10.41L7.97 9.48L7.07 9.86L6.91 11.32L5.09 11.32L4.93 9.86L4.03 9.48L2.88 10.41L1.59 9.12L2.52 7.97L2.14 7.07L0.68 6.91L0.68 5.09L2.14 4.93L2.52 4.03L1.59 2.88L2.88 1.59L4.03 2.52Z"/><circle stroke-width="1" cx="6" cy="6" r="1.7"/></svg></template>
 <template id="go-icon"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 8.5l5-5M4.5 3.5h4v4"/></svg></template>
 <template id="pin-icon"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1.4h4l-.7.9v2.4L9 6.9H3l1.7-2.2V2.3zM6 6.9v3.9"/></svg></template>
+<template id="cup-icon"><svg viewBox="0 0 12 12" aria-hidden="true"><path class="body" d="M1.6 4.6h6.8v3.1a2.6 2.6 0 0 1-2.6 2.6H4.2a2.6 2.6 0 0 1-2.6-2.6z"/><path d="M8.4 5.4h.7a1.4 1.4 0 0 1 0 2.8h-.8"/><path class="steam" d="M3.6 1.2v1.5M6.4 1.2v1.5"/></svg></template>
 <template id="fold-icon"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2l4 4-4 4"/></svg></template>
 <div class="sr-only" role="status" id="say"></div>
 
@@ -569,7 +585,7 @@
     /** @typedef {{short: string, sid: string, pid: string, cwd: string,
      *    repo: string, branch: string, worktree: string,
      *    name: string, ask: string, need: string, step: string, failure: string, turnTs: number,
-     *    kind: string, state: string, commands: string[], compacting: boolean, agents: string[],
+     *    kind: string, state: string, commands: string[], processes: {pid: number, started: number}[], compacting: boolean, agents: string[],
      *    origin: string, stop: string, prompt: string, ts: number, endedTs: number,
      *    pinned: boolean, cleanupTs: number, resume: string}} Session */
     /** @type {?{page: string, builtAt: number, live: Session[], left: Session[],
@@ -583,6 +599,8 @@
     // Also there: the session it is stopping, and the one whose Stop needs a second click.
     let stopping = null, unsure = null, unsureTimer = 0;
     let pinning = null;                              // in the app: the session it is pinning, and whether on or off
+    // Also there: what the cup of each session that has it on shows, by id. Null if the user wants no cups.
+    let cups = null, turning = null;                 // and the session whose cup was just clicked
     let trouble = "";                                // why these sessions may be old
 
     function byId(id) { return document.getElementById(id); }
@@ -903,7 +921,7 @@
     // says what a session is about.
     const APP_DRAW = {
       needs: function (s, twin) {
-        return needed(s, twin, box("foot", where(s), go()), el("p", "told"));
+        return needed(s, twin, el("p", "awake"), box("foot", where(s), go()), el("p", "told"));
       },
       row: function (s, twin) {
         const left = s.stop !== "", asks = left && s.ask !== "";
@@ -914,7 +932,7 @@
         return [art(s, "badge", BADGE_TILES), box("facts",
           box("what", heading(s, twin), ...failure(s), ...expiry(s), ...(asks ? [ask(s)] : []),
             ...(s.state === "running" ? [step(s)] : line(about(s))),
-            ...tasks(s), el("p", "told")),
+            ...tasks(s), el("p", "awake"), el("p", "told")),
           box("end", since), where(s), go(), ...copies(s))];
       } };
 
@@ -929,6 +947,16 @@
       p.classList.toggle("on", on);
       p.title = on ? "Unpin" : "Pin";
       p.setAttribute("aria-label", p.title + " " + (s.name || "unnamed session"));
+      const cup = cups && cups[s.sid], c = h.querySelector(".cup");
+      // One with nothing to stay awake for has none, unless it is on already.
+      c.hidden = !cups || !(cup || s.state === "running" || s.state !== "ended" && s.commands.length);
+      c.classList.toggle("on", Boolean(cup));
+      c.classList.toggle("full", Boolean(cup && cup.full));
+      c.title = cup ? "Let the Mac sleep"
+        : "Keep the Mac awake while a command runs. Closing the lid still puts it to sleep.";
+      c.setAttribute("aria-label", "Keep the Mac awake for " + (s.name || "unnamed session"));
+      c.setAttribute("aria-pressed", String(Boolean(cup)));
+      r.querySelector(".awake").textContent = cup ? cup.line : "";
       const b = r.querySelector(".stop");
       if (!b) return;
       const text = stopping === s.sid ? "Stopping\u2026" : unsure === s.sid ? "Stop anyway?" : "Stop";
@@ -943,6 +971,21 @@
       missed = null;
       render();
       APP.postMessage({ pin: s.sid, on: pinning.on });
+    }
+
+    /** Ask the app to keep the Mac awake for a session's commands, or to stop doing so. It answers with `awake`. */
+    function turnCup(s) {
+      turning = s.sid;
+      APP.postMessage({ awake: s.sid, on: !cups[s.sid] });
+    }
+
+    /** What the cup of each session that has it on shows, as {sid: {full, line}}. */
+    function awake(now) {
+      cups = now;
+      document.documentElement.classList.toggle("cups", cups !== null);
+      if (turning) announce(cups && cups[turning] ? cups[turning].line : "No longer keeping the Mac awake for it");
+      turning = null;
+      if (data) render();
     }
 
     function everySession() { return data.live.concat(data.left, data.ended); }
@@ -1029,9 +1072,12 @@
         if (s.pinned) r.querySelector(".since").append(pinMark());     // after the time, where the app has its pin
         return r;
       }
-      const p = el("button", "pin"), held = box("held", r, p);
+      const c = el("button", "cup"), p = el("button", "pin"), held = box("held", r, c, p);
       held.dataset.id = s.short;
-      p.type = "button";
+      c.type = p.type = "button";
+      c.append(byId("cup-icon").content.cloneNode(true));
+      // The second half of a double click would turn it back.
+      c.addEventListener("click", function (e) { if (e.detail < 2) turnCup(s); });
       p.append(byId("pin-icon").content.cloneNode(true));
       p.addEventListener("click", function () { pin(s); });
       return held;
@@ -1123,9 +1169,9 @@
     function refocus(button, id) {
       if (document.activeElement === button) return;
       const now = button.isConnected ? button
-        : Array.from(document.querySelectorAll(".row .copy, button.row, .pin")).find(function (b) {
+        : Array.from(document.querySelectorAll(".row .copy, button.row, .pin, .cup")).find(function (b) {
           return b.closest("[data-id]").dataset.id === id
-            && (b.title === button.title || b.matches(".pin") && button.matches(".pin"));
+            && (b.title === button.title || [".pin", ".cup"].some(function (c) { return b.matches(c) && button.matches(c); }));
         });
       if (now) now.focus({ preventScroll: true });
     }
@@ -1398,8 +1444,8 @@
 
     if (APP) {
       // The app calls show() when the page has loaded and whenever the sessions change.
-      // `credits` tells it that usage() can draw the usage credits too.
-      window.ambertile = { credits: true, show, usage, opened, notStopped, notPinned, find: function () { find(true); }, filter: function (text) {
+      // `credits` tells one from before the cups that usage() can draw the usage credits too.
+      window.ambertile = { credits: true, show, usage, awake, opened, notStopped, notPinned, find: function () { find(true); }, filter: function (text) {
         byId("filter").value = text;
         if (data) render();
       } };

@@ -2,6 +2,11 @@
 
 What changes for you, newest first.
 
+## 0.2.0
+
+- The app can keep your Mac awake while a session's background command runs, such as a long build. Turn on "Let sessions keep the
+  Mac awake" in Settings, then click the cup on a session. Update the app too: `/ambertile:app`.
+
 ## 0.1.3
 - Why a session's last turn failed, such as *Stopped: server error*, now stands out in a red label.
 

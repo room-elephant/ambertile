@@ -13,6 +13,7 @@ shown is up to what reads sessions.json: the macOS app, and build_dashboard.py f
 rebuild.py runs it, one rebuild at a time. Hooks still write records meanwhile, so every
 change to one takes its lock.
 """
+import calendar
 import glob
 import json
 import os
@@ -110,6 +111,36 @@ def is_known(pid, started, procs):
     """Whether the process with this pid is surely the session's, going by its start time."""
     p = procs.get(str(pid))
     return bool(p and started) and p.started == started
+
+
+def arguments(pids):
+    """The full command line of these processes, as {pid: text}.
+
+    Only for telling processes apart. It may hold a secret, so never save, show or log it.
+    """
+    out = status_io.output(["ps", "-ww", "-o", "pid=,args=", "-p", ",".join(pids)], PS_SECONDS,
+                           env=dict(os.environ, **TABLE_ENV)) if pids else ""
+    rows = (line.split(None, 1) for line in out.splitlines())
+    return {r[0]: r[1] for r in rows if len(r) == 2}
+
+
+def command_processes(pid, started, procs):
+    """The commands that a session runs, as [{"pid", "started"}], so that an app can wait for their end.
+
+    Claude Code starts each in a shell of its own, from a snapshot of the user's shell. Its
+    other children, such as MCP servers, can last as long as the session.
+    """
+    if not is_known(pid, started, procs):
+        return []
+    children = [p for p, process in procs.items() if process.parent == str(pid) and not is_exiting(p, procs)]
+    lines = arguments(children)
+    return [{"pid": int(p), "started": start_time(procs[p].started)} for p in children
+            if "shell-snapshots" in lines.get(p, "")]
+
+
+def start_time(started):
+    """When a process started, in seconds since 1970, from what `ps` says in UTC."""
+    return calendar.timegm(time.strptime(started, "%a %b %d %H:%M:%S %Y"))
 
 
 def stop_command(pid, started):
@@ -477,8 +508,12 @@ def complete_live(s, entry, procs):
     # that turn isn't on the list. Within a turn only the list is left, out of date at
     # worst until the turn ends.
     saved = s.get("commands", [])
+    in_shell = entry.get("command", False)
+    # Just after a turn the registry can still say `busy`, so its hook's own list counts too.
+    s["processes"] = (command_processes(pid, s.get("started", ""), procs)
+                      if in_shell or (s.get("event") == "Stop" and saved) else [])
     if s["state"] in ("asked", "idle"):
-        saved = (saved or [""]) if entry.get("command", False) else []
+        saved = (saved or [""]) if in_shell or s["processes"] else []
     s["commands"] = [c or "A command started after Claude's last reply" for c in saved]
     s["agents"] = subagent_labels(s)
     # Unknown once the app has quit, so what was saved earlier stays.
@@ -591,6 +626,8 @@ def session_view(s):
         "kind": s.get("kind", ""),
         "state": s["state"],
         "commands": s.get("commands", []) if not ended else [],
+        # Only for keeping the Mac awake while they run. Empty during a turn, and when not found.
+        "processes": s.get("processes", []) if not ended else [],
         "compacting": s.get("compacting", False),
         "agents": s.get("agents", []),
         "origin": s.get("origin", ""),

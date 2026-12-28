@@ -22,7 +22,7 @@ final class Panel: NSObject, NSWindowDelegate {
     private var closedAt = Date.distantPast
     private var watching: Set<AnyCancellable> = []
 
-    init(_ model: Model, _ usage: Usage, _ dashboard: Dashboard, _ settings: Settings) {
+    init(_ model: Model, _ usage: Usage, _ awake: Awake, _ dashboard: Dashboard, _ settings: Settings) {
         self.model = model
         self.usage = usage
         self.dashboard = dashboard
@@ -38,7 +38,7 @@ final class Panel: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.delegate = self
         // Kept for as long as the app runs, so that the panel opens at once.
-        page = Page(model, usage, .panel) { [weak self] in self?.received($0) }
+        page = Page(model, usage, awake, .panel) { [weak self] in self?.received($0) }
         let content = NSView(frame: window.contentLayoutRect)
         content.wantsLayer = true
         content.layer?.cornerRadius = 14
@@ -53,7 +53,7 @@ final class Panel: NSObject, NSWindowDelegate {
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         let chosen = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).map { _ in }.prepend(())
             .receive(on: DispatchQueue.main)
-        model.$sessions.combineLatest(usage.$limits, chosen).sink { [weak self] in self?.draw($0.0, $0.1) }
+        model.$sessions.combineLatest(usage.$limits, awake.$state, chosen).sink { [weak self] in self?.draw($0.0, $0.1, $0.2.isFull) }
             .store(in: &watching)
         // The opened app is in front by now. The panel stays if nothing could be opened.
         model.opened.sink { [weak self] in if $0.found == .tab || $0.found == .app { self?.close() } }.store(in: &watching)
@@ -63,17 +63,20 @@ final class Panel: NSObject, NSWindowDelegate {
         let look: Icon.Look
         let number: Bool
         let limits: [Limit]
+        let cup: Bool?
     }
     private var drawn: Drawing?
 
-    private func draw(_ sessions: Snapshot, _ limits: [Limit]) {
-        let now = Drawing(look: Icon.look(sessions), number: MenuBar.showsNumber(), limits: MenuBar.shown(limits))
+    private func draw(_ sessions: Snapshot, _ limits: [Limit], _ cup: Bool?) {
+        let now = Drawing(look: Icon.look(sessions), number: MenuBar.showsNumber(), limits: MenuBar.shown(limits),
+                          cup: cup)
         let count = sessions.needsUser.count
         guard now != drawn else { return }
         drawn = now
-        item.button?.image = Icon.image(now.look, number: now.number, limits: now.limits)
+        item.button?.image = Icon.image(now.look, number: now.number, limits: now.limits, cup: cup)
         item.button?.setAccessibilityLabel("Ambertile, " + (count == 0 ? "nothing needs you"
             : count == 1 ? "1 session needs you" : "\(count) sessions need you")
+            + (cup.map { $0 ? ", keeping the Mac awake" : ", not keeping the Mac awake now" } ?? "")
             + now.limits.map { ", \($0.title)\($0.window == nil ? "" : " limit") \($0.number)%" }.joined())
     }
 

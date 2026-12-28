@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 // Run by test.sh, which passes the path of statusline.py, a folder to use as the home, and the mock
 // dashboard's folder.
@@ -202,6 +203,20 @@ MainActor.assumeIsolated {
     check("nor is one without a terminal", news(running, snapshot("waiting", ask: "Allow?", left: true)).isEmpty)
 }
 
+// Keeping the Mac awake
+MainActor.assumeIsolated {
+    @MainActor func low(_ percentage: Int, _ source: String = "Battery Power", _ type: String = "InternalBattery") -> Bool {
+        Power.isLow(["Type": type, "Power Source State": source, "Current Capacity": percentage, "Max Capacity": 100])
+    }
+    check("only on its own battery, below 20%", low(19) && !low(20) && !low(5, "AC Power") && !low(5, "Battery Power", "UPS")
+        && !Power.isLow([:]))
+    let empty = Awake.State.Cup(isFull: false, line: ""), full = Awake.State.Cup(isFull: true, line: "")
+    @MainActor func cup(_ cups: [String: Awake.State.Cup]) -> Bool? { Awake.State(isAllowed: true, cups: cups).isFull }
+    check("the menu bar's cup", cup([:]) == nil && cup(["a": empty]) == false && cup(["a": empty, "b": full]) == true)
+    check("it widens the icon", Icon.image(.running, cup: true).size.width == Icon.image(.running).size.width + 18
+        && Icon.image(.running, cup: false).isTemplate)
+}
+
 // Who asked the app to open again
 let service = pid_t(run("/usr/bin/pgrep", ["-x", "usernoted"]).output.split(separator: "\n").first ?? "")
 if let service { check("a click on a notification", Notices.areSent(by: service)) }
@@ -275,6 +290,118 @@ Task { @MainActor in
     model.pin("unknown", true)
     check("nothing is run for an unknown one", refused == ["a$(b)", "unknown"])
     listening.cancel()
+
+    // Commands that keep the Mac awake: real processes, with the clock and the battery made up
+    @MainActor final class Mac { var now = Date(); var low = false; var held = false; var refuses = false }
+    let mac = Mac()
+    @MainActor func start() -> (process: Process, command: Command) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        process.arguments = ["60"]
+        try! process.run()
+        var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride, name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, process.processIdentifier]
+        sysctl(&name, 4, &info, &size, nil, 0)
+        return (process, Command(pid: process.processIdentifier, started: info.kp_proc.p_starttime.tv_sec))
+    }
+    @MainActor func session(_ state: String = "idle", _ found: [Command] = [], words: [String] = []) -> Snapshot {
+        var one = one
+        one.merge(["sid": "a", "state": state, "stop": "", "commands": words,
+                   "processes": found.map { ["pid": Int($0.pid), "started": $0.started] }]) { $1 }
+        return try! Snapshot.parse(String(decoding: JSONSerialization.data(withJSONObject: data.merging(["live": [one]]) { $1 }), as: UTF8.self))
+    }
+    let written = CurrentValueSubject<Snapshot, Never>(session("running"))
+    @MainActor func makeAwake() -> Awake {
+        Awake(written, defaults: chosen, now: { mac.now }, isBatteryLow: { mac.low }, hold: { mac.held = $0 && !mac.refuses; return mac.held })
+    }
+    let awake = makeAwake()
+    @MainActor func line() -> String { awake.state.cups["a"]?.line ?? "-" }
+    awake.turn("a", true)
+    check("off at first, and then no session can", !awake.state.isAllowed && awake.state.forPage == nil && line() == "-")
+    awake.allow(true)
+    check("allowed, but none has it on", awake.state.forPage?.isEmpty == true && makeAwake().state.isAllowed)
+    awake.turn("unknown", true)
+    check("nor can an unknown one", awake.state.cups.isEmpty)
+    awake.turn("a", true)
+    check("on, it holds nothing yet", !mac.held && awake.state.isFull == false && line() == "Will keep the Mac awake for its commands")
+    let build = start(), serve = start()
+    written.send(session("idle", [build.command], words: ["Build"]))
+    check("a command keeps the Mac awake", mac.held && awake.state.isFull == true && line() == "Keeping the Mac awake while the lid is open")
+    written.send(session("running"))
+    check("also in the next turn, when it isn't listed", mac.held)
+    mac.low = true
+    awake.update()
+    check("not with a low battery", !mac.held && awake.state.isFull == false && line().hasSuffix("battery below 20%"))
+    mac.low = false
+    awake.update()
+    check("but again once it is plugged in", mac.held)
+    mac.refuses = true
+    awake.update()
+    check("never full if macOS refuses", awake.state.isFull == false && line().contains("didn’t let"))
+    mac.refuses = false
+    mac.now += 3600
+    awake.turn("a", false)
+    check("turned off, it lets go", !mac.held && awake.state.cups.isEmpty)
+    written.send(session("idle", [build.command], words: ["Build"]))
+    awake.turn("a", true)
+    mac.now += 7199
+    awake.update()
+    check("2 hours count from the click if it ran already", mac.held)
+    mac.now += 1
+    awake.update()
+    check("then the Mac may sleep", !mac.held && line() == "Its command has run for 2 hours, so the Mac may sleep")
+    awake.turn("a", true)
+    check("a second message to turn it on changes nothing", !mac.held)
+    awake.turn("a", false)
+    awake.turn("a", true)
+    check("off and on gives it 2 more", mac.held)
+    awake.turn("a", false)
+    mac.now = Date(timeIntervalSince1970: Double(build.command.started)) - 3600
+    awake.turn("a", true)
+    mac.now += 3600 + 7200
+    let later = start()
+    written.send(session("idle", [build.command, Command(pid: later.command.pid, started: later.command.started)], words: ["Build", "Serve"]))
+    check("and from its start if it began later", !mac.held && line() == "Its commands have run for 2 hours, so the Mac may sleep")
+    later.process.terminate()
+    serve.process.terminate()
+    awake.turn("a", false)
+    mac.now = Date()
+    awake.turn("a", true)
+    check("both hold", mac.held)
+    await until("one that exits is let go", { !later.process.isRunning && line() == "Keeping the Mac awake while the lid is open" && mac.held })
+    build.process.terminate()
+    await until("and when the last one exits, so is the Mac", { !mac.held && line() == "Will keep the Mac awake for its commands" })
+    written.send(session("idle", [build.command], words: ["Build"]))
+    check("one that is gone is never held, though still listed", !mac.held)
+    written.send(session("idle", [Command(pid: getpid(), started: 1)], words: ["Build"]))
+    check("nor one whose pid is another's by now", !mac.held)
+    written.send(session("idle", [], words: ["Build"]))
+    check("one that wasn't found is said so", !mac.held && awake.state.isFull == false && line().hasPrefix("Can’t tell when"))
+    written.send(session("running", [], words: ["Build"]))
+    check("but not during a turn, when the list is an old one", line().hasPrefix("Will keep"))
+    let last = start()
+    written.send(session("idle", [last.command], words: ["Build"]))
+    check("held again", mac.held)
+    written.send(Snapshot())
+    check("a session that ends lets go", !mac.held && awake.state.cups.isEmpty)
+    written.send(session("idle", [last.command], words: ["Build"]))
+    check("and is off if it is resumed", !mac.held)
+    awake.turn("a", true)
+    awake.allow(false)
+    check("turning the setting off lets go of all", !mac.held && awake.state == Awake.State())
+    awake.allow(true)
+    check("and all are off when it is on again", awake.state.cups.isEmpty)
+
+    // The real assertion, as macOS lists it
+    @MainActor func isListed() -> Bool {
+        run("/usr/bin/pmset", ["-g", "assertions"]).output.split(separator: "\n").contains {
+            $0.contains("pid \(getpid())(") && $0.contains("PreventUserIdleSystemSleep") }
+    }
+    let real = Awake(written, defaults: chosen, isBatteryLow: { false })
+    check("macOS knows of nothing yet", !isListed())
+    real.turn("a", true)
+    check("macOS keeps the Mac awake", isListed())
+    last.process.terminate()
+    await until("until the command exits", { !isListed() })
 
     // When it asks for the usage credits
     final class Asked: @unchecked Sendable { var tokens: [String] = []; var logins = 0; var fails = false }

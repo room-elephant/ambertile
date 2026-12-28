@@ -39,7 +39,7 @@ NOW = 1_800_000_000
 
 def session(state, repo="repo", **kw):
     return dict({"short": "abcd1234", "sid": "", "pid": "", "cwd": "", "repo": repo, "branch": "main", "name": "",
-                 "kind": "interactive", "state": state, "commands": [],
+                 "kind": "interactive", "state": state, "commands": [], "processes": [],
                  "compacting": False, "agents": [], "origin": "", "stop": "", "worktree": "",
                  "prompt": "", "ask": "", "need": "", "step": "", "failure": "", "ts": NOW - 60,
                  "turnTs": NOW - 90, "finishedTs": 0, "endedTs": 0, "pinned": False,
@@ -777,6 +777,108 @@ class TestPage(unittest.TestCase):
                     expect(pin).to_have_class("pin on")
                     expect(self.page.locator(".told")).to_have_text("Couldn\u2019t unpin it.")
                     expect(self.page.locator("#say")).to_have_text("Couldn\u2019t unpin it.")
+
+    def awake(self, cups):
+        """As the app does when a cup changes: {sid: (full, line)}, or None without the setting."""
+        self.page.evaluate("cups => window.ambertile.awake(cups)", None if cups is None else {
+            sid: {"full": full, "line": line} for sid, (full, line) in cups.items()})
+
+    def test_in_the_app_a_session_can_keep_the_mac_awake(self):
+        for view in ("window", "panel"):
+            for where, s in (("live", session("asked", sid="a", name="T", origin="iTerm", commands=["Build"])),
+                             ("live", session("waiting", sid="a", name="T", commands=["Build"])),
+                             ("live", session("running", sid="a", name="T")),
+                             ("live", session("idle", sid="a", name="T", origin="iTerm", commands=["Build"])),
+                             ("left", session("idle", sid="a", name="T", stop="x", commands=["Build"]))):
+                with self.subTest(view=view, where=where, state=s["state"]):
+                    self.page.mouse.move(0, 0)
+                    self.open_in_app(view, **{where: [s]})
+                    cup, line = self.page.locator(".cup"), self.page.locator(".awake")
+                    self.page.locator(".row").hover()
+                    expect(cup).to_be_hidden()                  # the setting is off
+                    self.awake({})
+                    expect(cup).to_have_css("opacity", "1")
+                    expect(cup).to_have_attribute("aria-pressed", "false")
+                    expect(cup).to_have_attribute("aria-label", "Keep the Mac awake for T")
+                    expect(cup.locator(".steam")).to_be_hidden()
+                    expect(line).to_be_hidden()
+                    cup.dblclick()
+                    self.assertEqual((self.sent("awake"), self.sent("on"), self.sent("open")), (["a"], [True], []))
+                    self.awake({"a": (False, "Will keep it awake")})
+                    self.page.mouse.move(0, 0)
+                    expect(cup).to_have_class("cup on")         # and stays without the pointer
+                    expect(cup).to_have_css("opacity", "1")
+                    expect(cup.locator(".steam")).to_be_visible()
+                    expect(cup.locator(".body")).to_have_css("fill", "none")
+                    expect(line).to_have_text("Will keep it awake")
+                    expect(self.page.locator("#say")).to_have_text("Will keep it awake")
+                    self.awake({"a": (True, "Keeping it awake")})
+                    expect(cup.locator(".body")).not_to_have_css("fill", "none")
+                    expect(self.page.locator("#say")).to_have_text("Will keep it awake")     # only a click is announced
+                    cup.press("Enter")
+                    self.assertEqual(self.sent("on"), [True, False])
+                    self.awake({})
+                    expect(line).to_be_hidden()
+                    expect(self.page.locator("#say")).to_have_text("No longer keeping the Mac awake for it")
+                    self.awake(None)
+                    expect(cup).to_be_hidden()
+
+    def test_only_a_session_at_work_has_a_cup(self):
+        idle = session("idle", sid="a")
+        self.open_in_app("window", live=[idle], ended=[self.ended(1, sid="e")])
+        self.awake({})
+        for card in self.page.locator(".held").all():
+            card.hover()
+            expect(card.locator(".cup")).to_be_hidden()
+        self.awake({"a": (False, "Will keep it awake")})        # its command ended, but it is still on
+        expect(self.page.locator("#idle .cup")).to_be_visible()
+
+    def test_the_wide_lists_stay_in_columns_with_cups(self):
+        self.page.set_viewport_size({"width": 1120, "height": 2000})
+        self.open_in_app("window", live=[
+            session("idle", sid="a", short="a", name="A", commands=["Build"]), session("idle", sid="b", short="b", name="B")],
+            ended=[self.ended(1, pinned=True, resume="claude"), self.ended(2, resume="claude", prompt="A long prompt " * 9)])
+        self.page.wait_for_function("matchMedia('(min-width: 961px)').matches")
+        boxes = """() => Array.from(document.querySelectorAll("#pinned *, #ended *"), e => {
+            const b = e.getBoundingClientRect(); return [b.x, b.width, b.height].join(); })"""
+        before = self.page.evaluate(boxes)
+        for cups in ({}, {"a": (True, "Keeping it awake")}):
+            self.awake(cups)
+            self.assertEqual(self.page.evaluate(boxes), before)
+            self.assertEqual(len(set(self.page.locator("#idle .where").evaluate_all(
+                "all => all.map(e => e.getBoundingClientRect().x)"))), 1)
+
+    def test_in_a_browser_there_is_no_cup(self):
+        self.open(live=[session("idle", commands=["Build"])])
+        expect(self.page.locator(".cup, .awake")).to_have_count(0)
+
+    def test_pointing_at_a_session_with_a_cup_moves_only_its_time(self):
+        boxes = """() => Array.from(document.querySelectorAll("main *:not(.end, .end *, .head > .since, .head > .since *)"), e => {
+            const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].join(); })"""
+        for view, width in (("panel", 400), ("window", 1120), ("window", 480)):
+            self.page.set_viewport_size({"width": width, "height": 2000})
+            self.open_in_app(view, live=[
+                session(state, "a-repo-with-a-name", sid=state, short=state, origin="Android Studio", commands=["Build"],
+                        name="A title that nearly fills the line it is on", branch="a-branch-with-quite-a-long-name")
+                for state in ("waiting", "asked", "running", "idle")])
+            self.page.set_viewport_size({"width": width, "height": 2000})
+            self.page.emulate_media(reduced_motion="reduce")
+            self.awake({})
+            before = self.page.evaluate(boxes)
+            for held in self.page.locator(".held").all():
+                with self.subTest(view=view, width=width, card=held.get_attribute("data-id")):
+                    held.hover()
+                    self.assertEqual(self.page.evaluate(boxes), before)
+                    title, time, cup, pin = (held.locator(c).first.bounding_box()
+                                             for c in (".name", ".since", ".cup svg", ".pin svg"))
+                    self.assertGreaterEqual(time["x"] + 1, title["x"] + title["width"])
+                    self.assertGreaterEqual(cup["x"], time["x"] + time["width"] - 1)
+                    self.assertGreaterEqual(pin["x"], cup["x"] + cup["width"])
+                    self.assertAlmostEqual(cup["y"], pin["y"], delta=.5)
+                    place = held.locator(".repo").bounding_box()
+                    if abs(place["y"] - time["y"]) < 10:         # beside it, in the wide list
+                        self.assertGreaterEqual(time["x"], max(held.locator(".where span:not(.sr-only)").evaluate_all(
+                            "all => all.map(e => e.getBoundingClientRect().right)")))
 
     def test_a_pinned_session_stays_out_of_the_ended_ones(self):
         ended = [self.ended(h) for h in range(1, 12)]

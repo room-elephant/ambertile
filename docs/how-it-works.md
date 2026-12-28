@@ -121,9 +121,12 @@ behaves differently there:
 - **It has the system's font and colours,** and the panel folds the ended sessions and leaves out most prompts.
 - **The theme and the time ended sessions are kept are the plugin's settings.** The app runs `change_settings.py` with the
   new value, using the command in `sessions.json`. That saves it in `settings.json` and rebuilds, which also deletes what is
-  now too old. Every later rebuild reads that file. "Open at login" is the app's own, and macOS keeps it. So is "Show in the Dock".
+  now too old. Every later rebuild reads that file. "Open at login" is the app's own, and macOS keeps it. So are "Show in the Dock" and
+  "Let sessions keep the Mac awake".
 - **Every session has a pin.** The page sends the session's id and whether to pin it, and the app runs `pin_session.py` with the command
   in `sessions.json`. The app tells the page if nothing came of it.
+- **A session at work can have a cup,** which [keeps the Mac awake](#keeping-the-mac-awake). The page sends the session's id and whether
+  it is on. The app tells the page what each cup shows, or that the user wants none.
 - **The panel tells the app its height,** and what its buttons ask for. The window's filter is in the toolbar, and
   the app passes on what is typed.
 
@@ -137,6 +140,32 @@ The app also notifies you, through macOS, when a session:
 It compares each new `sessions.json` with the one before. `finishedTs` there says when the last turn ended by itself,
 so an interrupted one gives no notification. Clicking one goes to the session's tab, like clicking its card. It
 disappears once it is out of date, such as when you send a prompt. The app keeps which ones you want, not the plugin.
+
+### Keeping the Mac awake
+
+The app does this for the background commands of the sessions that the user chose:
+
+```mermaid
+flowchart LR
+    ps["Process table"] -->|"children of the session's process"| engine["<b>sessions.py</b><br>finds its commands"]
+    engine -->|"pid and start time of each"| json[("sessions.json")]
+    json --> app["<b>macOS app</b>"]
+    page["<b>index.html</b>"] -->|"a session's id, on or off"| app
+    app -->|"keep awake, or let go"| macos["macOS"]
+    macos -->|"a command exited, or the battery changed"| app
+```
+
+- **The engine looks for commands** when the registry says `shell`, or when the last event was the end of a turn that listed one, as
+  the registry can still say `busy` just then. During a turn it doesn't look, so the list is empty.
+- **The app holds each until its process exits,** also once it is no longer listed. It lets go after 2 hours, counted from the click
+  if the command ran already, and holds nothing on battery below 20%.
+- **It asks macOS for one thing:** not to sleep because nobody uses the Mac. macOS takes that back by itself if the app quits.
+- **Which sessions have it on is only in the app's memory,** so it is off after a restart. The setting itself is the app's own.
+- **Seen in Claude Code** (2.1.358): during a turn it runs `caffeinate -i -t 300`. That was still there 16 to 19 seconds after a turn that left a
+  command running, and gone at 2 minutes. When the command ended, the status went to `busy` and `caffeinate` came back.
+- **A command's process** is a direct child of the session's, with `shell-snapshots` in its arguments. Seen with zsh, macOS's bash and
+  a subagent's command. No other child had it.
+- **`shell` came 6 to 9 ms after** a `Stop` hook had started, and the rebuild about 120 ms after that.
 
 ### Claude's limits
 

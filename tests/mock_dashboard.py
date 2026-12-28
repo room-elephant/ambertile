@@ -298,6 +298,7 @@ def write_json(path, value):
     path.write_text(json.dumps(value))
 
 
+COMMANDS = 1_000_000        # from a session's pid to that of its command
 STARTED = "Thu Jan 01 00:00:00 1970"
 
 
@@ -324,6 +325,8 @@ def process_table(cases):
     table = {apps[name]: sessions.Process("1", "??", "S", STARTED, path)
              for name, path in APPS.items()}
     for pid, case, orphan in cases:
+        if case.status == "shell":
+            table[str(pid + COMMANDS)] = sessions.Process(str(pid), "??", "S", STARTED, "/bin/zsh")
         table[str(pid)] = sessions.Process(
             "1" if orphan else apps.get(case.app, "2"),
             "??" if orphan or not case.app else "ttys001", "S", STARTED, "claude")
@@ -352,6 +355,8 @@ def build(folder, cases, now=None):
                       mock.patch.object(status_io, "pid_alive", lambda pid: str(pid) in table),
                       mock.patch.object(sessions, "pid_alive", lambda pid: str(pid) in table),
                       mock.patch.object(sessions, "processes", lambda: table),
+                      mock.patch.object(sessions, "arguments",
+                                        lambda pids: {pid: "/bin/zsh shell-snapshots" for pid in pids}),
                       mock.patch.object(rebuild, "shared", lambda data_dir: None)):
             stack.enter_context(patch)
         os.environ.pop("CLAUDE_CONFIG_DIR", None)

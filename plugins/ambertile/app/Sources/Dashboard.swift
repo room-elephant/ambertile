@@ -7,15 +7,17 @@ final class Dashboard: NSObject, NSWindowDelegate, NSToolbarDelegate, NSSearchFi
     private static let search = NSToolbarItem.Identifier("filter")
     private let model: Model
     private let usage: Usage
+    private let awake: Awake
     private(set) var window: NSWindow?
     private(set) var page: Page?
     private let note = NSTextField(wrappingLabelWithString: "")
     private var searchItem: NSSearchToolbarItem?
     private var watching: Set<AnyCancellable> = []
 
-    init(_ model: Model, _ usage: Usage) {
+    init(_ model: Model, _ usage: Usage, _ awake: Awake) {
         self.model = model
         self.usage = usage
+        self.awake = awake
     }
 
     func open() {
@@ -25,7 +27,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSToolbarDelegate, NSSearchFi
     }
 
     func build() {
-        let page = Page(model, usage, .window) { [weak self] in if $0["find"] != nil { self?.find(nil) } }
+        let page = Page(model, usage, awake, .window) { [weak self] in if $0["find"] != nil { self?.find(nil) } }
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 800),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
