@@ -237,6 +237,15 @@ MainActor.assumeIsolated {
     check("two, from front to back", places([4, 3], [1, 3, 4]) == [[3, 1], [4, 3]])
     check("one that isn't on screen", places([9], [1, 2]).isEmpty && places([9], []).isEmpty)
 
+    let left = CGRect(x: 0, y: 0, width: 50, height: 100), right = CGRect(x: 50, y: 0, width: 50, height: 100), all = left.union(right)
+    let elsewhere = all.offsetBy(dx: 200, dy: 0)
+    check("one that is covered can go under all others", Behind.canHold([2], in: [(1, all), (2, all), (3, all)]))
+    check("also by two together", Behind.canHold([3], in: [(1, left), (2, right), (3, all), (4, all)]))
+    check("one that shows can't, as it would blink", !Behind.canHold([2], in: [(1, left), (2, all), (3, all)]))
+    check("such as on another display", !Behind.canHold([2], in: [(1, elsewhere), (2, all), (3, all)]))
+    check("unless nothing is under that part", Behind.canHold([2], in: [(1, left), (2, all), (3, left), (4, elsewhere)]))
+    check("and its own windows go with it", Behind.canHold([2, 3], in: [(1, left), (2, all), (3, all)]))
+
     // With windows, as only macOS can tell where they are
     NSApplication.shared.setActivationPolicy(.accessory)
     @MainActor func window() -> NSWindow {
@@ -250,35 +259,59 @@ MainActor.assumeIsolated {
         return all.compactMap { $0[kCGWindowNumber as String] as? Int }
     }
     func wait(_ seconds: Double) { RunLoop.main.run(until: Date() + seconds) }
-    let covered = window(), cover = window(), behind = Behind()
+    let covered = window(), cover = window(), behind = Behind(wait: .seconds(1))
     @MainActor func isBehind() -> Bool {
         guard let under = order().firstIndex(of: covered.windowNumber), let over = order().firstIndex(of: cover.windowNumber) else { return false }
         return covered.level == .normal && over < under
     }
+    @MainActor func isHeld() -> Bool { covered.level.rawValue < NSWindow.Level.normal.rawValue }
     wait(0.1)
     check("a window behind another, to begin with", isBehind())
     behind.hold(clicked: false)
-    check("it is held as the app becomes active", covered.level.rawValue < NSWindow.Level.normal.rawValue)
+    check("it is held as the app becomes active", isHeld())
     behind.putBack()
     wait(0.1)
     check("a click on a notification leaves it there", isBehind())
     behind.hold(clicked: false)
-    wait(0.05)
-    behind.hold(clicked: false)
-    wait(0.07)
-    check("active again while it is held: it still is", covered.level.rawValue < NSWindow.Level.normal.rawValue)
-    wait(0.2)
-    check("and is let go", isBehind())
-    behind.hold(clicked: false)
     behind.hold(clicked: false)
     behind.putBack()
     wait(0.1)
-    check("or put back", isBehind())
+    check("also when the app becomes active twice", isBehind())
+    behind.hold(clicked: false)
+    wait(0.5)
+    behind.hold(clicked: false)
+    wait(0.7)
+    check("which holds it for longer", isHeld())
+    wait(0.7)
+    check("and not for ever", !isHeld())
+
+    // Letting go can have swapped them, if another app came to the front meanwhile.
+    cover.orderFrontRegardless()
+    wait(0.1)
+    let quick = Behind(wait: .milliseconds(50))
+    quick.hold(clicked: false)
+    wait(0.3)
+    // This isn't the active app, and macOS lets no other bring a window to the front in the usual way.
+    covered.orderFrontRegardless()
+    wait(0.1)
+    check("one that was let go and came to the front", !isBehind())
+    quick.putBack()
+    wait(0.1)
+    check("still goes back for a late notification", isBehind())
+
+    var opens = false
+    behind.hold(clicked: false)
+    Task { await behind.goesToTab(); opens = true }
+    wait(0.2)
+    check("a tab isn't opened before the windows are back", !opens)
+    behind.putBack()
+    wait(0.2)
+    check("but then it is", opens && isBehind())
     behind.hold(clicked: true)
-    check("one that the user clicks isn't held", covered.level == .normal)
+    check("one that the user clicks isn't held", !isHeld())
     behind.show()
     behind.hold(clicked: false)
-    check("nor is one that is to be shown", covered.level == .normal)
+    check("nor is one that is to be shown", !isHeld())
     covered.close()
     cover.close()
 }
