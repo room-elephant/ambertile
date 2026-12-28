@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.dashboard = dashboard
     }
 
-    func applicationWillBecomeActive(_ notification: Notification) { Behind.shared.hold() }
+    func applicationWillBecomeActive(_: Notification) { Behind.shared.hold() }
 
     /// Opening the app again, from Finder for example. macOS hides the icon when the menu bar is full,
     /// and then there is no other way in. A click on a notification gets here too, and opens what it is about by itself,
