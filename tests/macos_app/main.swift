@@ -217,6 +217,13 @@ MainActor.assumeIsolated {
         && Icon.image(.running, cup: false).isTemplate)
 }
 
+// Where the panel opens
+MainActor.assumeIsolated {
+    let screen = NSRect(x: 0, y: 0, width: 1500, height: 900)
+    @MainActor func left(_ icon: CGFloat) -> CGFloat { Panel.left(NSRect(x: icon, y: 900, width: 40, height: 24), screen) }
+    check("under the icon, and never off the screen", left(700) == 700 && left(1400) == 1092 && left(2) == 8)
+}
+
 // Who asked the app to open again
 let service = pid_t(run("/usr/bin/pgrep", ["-x", "usernoted"]).output.split(separator: "\n").first ?? "")
 if let service { check("a click on a notification", Notices.areSent(by: service)) }

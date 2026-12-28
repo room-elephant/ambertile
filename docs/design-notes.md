@@ -387,6 +387,8 @@ both at once.
   tasks, place, order and filter are shared.
 - **The panel is an `NSPanel`, not SwiftUI's `MenuBarExtra`,** which can't be closed by the app, nor sized to a page.
   Its page stays loaded, so the panel opens at once.
+- **The open panel never moves sideways.** It was placed under the icon again whenever its height changed. A click on a cup changes
+  both the height and the icon's width, so the panel jumped away from under the pointer.
 - **WebKit isn't Chrome.** It ignored `contain: size` on the mosaic, which made each card that needs the user 528px
   tall. So `test_page.py` runs in both. Playwright's WebKit is close to the Mac's own, but not the same one.
 

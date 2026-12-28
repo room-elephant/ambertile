@@ -19,6 +19,8 @@ final class Panel: NSObject, NSWindowDelegate {
     private let dashboard: Dashboard
     private let settings: Settings
     private var height: CGFloat = 300
+    /// Its left edge, from when it opened until it closes.
+    private var left: CGFloat?
     private var closedAt = Date.distantPast
     private var watching: Set<AnyCancellable> = []
 
@@ -102,6 +104,7 @@ final class Panel: NSObject, NSWindowDelegate {
         guard window.isVisible else { return }
         closedAt = Date()
         window.orderOut(nil)
+        left = nil
         item.button?.highlight(false)
         usage.isShown(.panel, false)
     }
@@ -111,15 +114,21 @@ final class Panel: NSObject, NSWindowDelegate {
 
     func windowDidResignKey(_ notification: Notification) { close() }
 
-    /// Under the icon, as high as its content, and never off the screen.
+    /// Under the icon, as high as its content, and never off the screen. Once open it doesn't move sideways:
+    /// the icon gets wider with a cup or a number, often from a click in the panel itself.
     private func place() {
         guard let icon = item.button?.window, let screen = icon.screen else { return }
         let top = icon.frame.minY - 6, area = screen.visibleFrame
         let size = NSSize(width: Self.width, height: min(height, Self.maxHeight, top - area.minY - 10))
-        let x = min(icon.frame.minX, area.maxX - size.width - 8)
-        window.setFrame(NSRect(x: max(x, area.minX + 8), y: top - size.height, width: size.width, height: size.height),
+        let x = left ?? Self.left(icon.frame, area)
+        left = x
+        window.setFrame(NSRect(x: x, y: top - size.height, width: size.width, height: size.height),
                         display: true)
         window.invalidateShadow()
+    }
+
+    static func left(_ icon: NSRect, _ area: NSRect) -> CGFloat {
+        max(min(icon.minX, area.maxX - width - 8), area.minX + 8)
     }
 
     private func received(_ message: [String: Any]) {
