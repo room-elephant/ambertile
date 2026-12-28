@@ -494,6 +494,24 @@ def subagent_labels(s):
     return labels
 
 
+def background_commands(s, entry, procs):
+    """What a live session's commands do, in words, and those of their processes that are found.
+
+    What each does was saved at the end of the last turn. Between turns the registry says
+    whether any still runs, as one can end without a hook, and one started since that turn
+    isn't on the list. Within a turn only the list is left, out of date at worst until the
+    turn ends.
+    """
+    saved = s.get("commands", [])
+    in_shell = entry.get("command", False)
+    # Just after a turn the registry can still say `busy`, so its hook's own list counts too.
+    look = in_shell or (s.get("event") == "Stop" and saved)
+    found = command_processes(s.get("pid"), s.get("started", ""), procs) if look else []
+    if s["state"] in ("asked", "idle"):
+        saved = (saved or [""]) if in_shell or found else []
+    return [c or "A command started after Claude's last reply" for c in saved], found
+
+
 def complete_live(s, entry, procs):
     """Add what only the registry and the process table know about a live session."""
     pid = s.get("pid")
@@ -503,18 +521,7 @@ def complete_live(s, entry, procs):
     busy_compacting, s["compacting"] = compaction(s, registry)
     if not busy_compacting:
         s["state"] = true_state(s["state"], s.get("event"), s.get("ts", 0), registry)
-    # What each does was saved at the end of the last turn. Between turns the registry
-    # says whether any still runs, as one can end without a hook, and one started since
-    # that turn isn't on the list. Within a turn only the list is left, out of date at
-    # worst until the turn ends.
-    saved = s.get("commands", [])
-    in_shell = entry.get("command", False)
-    # Just after a turn the registry can still say `busy`, so its hook's own list counts too.
-    s["processes"] = (command_processes(pid, s.get("started", ""), procs)
-                      if in_shell or (s.get("event") == "Stop" and saved) else [])
-    if s["state"] in ("asked", "idle"):
-        saved = (saved or [""]) if in_shell or s["processes"] else []
-    s["commands"] = [c or "A command started after Claude's last reply" for c in saved]
+    s["commands"], s["processes"] = background_commands(s, entry, procs)
     s["agents"] = subagent_labels(s)
     # Unknown once the app has quit, so what was saved earlier stays.
     s["origin"] = origin(pid, procs) or s.get("origin", "")

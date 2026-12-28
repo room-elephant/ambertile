@@ -125,14 +125,19 @@ final class Awake: ObservableObject {
         }
         if next != state { state = next }
 
+        look(again: holding.min())
+    }
+
+    /// Nothing else says when a time is over.
+    private func look(again at: Date?) {
         timer?.invalidate()
-        timer = holding.min().map { until in
-            let timer = Timer(fire: until, interval: 0, repeats: false) { [weak self] _ in
-                MainActor.assumeIsolated { self?.update() }
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            return timer
+        timer = nil
+        guard let at else { return }
+        let next = Timer(fire: at, interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.update() }
         }
+        RunLoop.main.add(next, forMode: .common)
+        timer = next
     }
 
     static func line(_ session: Session, held: Int, of all: Int, isHandingOver: Bool, isLow: Bool, isHeld: Bool) -> String {
@@ -195,15 +200,17 @@ private final class Assertion {
 @MainActor
 enum Power {
     /// Called whenever macOS says that something about it changed.
-    static var changed: () -> Void = {} {
+    static var changed: (() -> Void)? {
         didSet { _ = listening }
     }
 
-    private static let listening: Void = {
-        guard let source = IOPSNotificationCreateRunLoopSource({ _ in MainActor.assumeIsolated { Power.changed() } }, nil)?
-            .takeRetainedValue() else { return }
+    private static let listening: Void = listen()
+
+    private static func listen() {
+        let tell: IOPowerSourceCallbackType = { _ in MainActor.assumeIsolated { Power.changed?() } }
+        guard let source = IOPSNotificationCreateRunLoopSource(tell, nil)?.takeRetainedValue() else { return }
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-    }()
+    }
 
     static func isBatteryLow() -> Bool {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),

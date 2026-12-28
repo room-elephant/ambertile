@@ -850,7 +850,7 @@ class TestPage(unittest.TestCase):
                     self.assertLessEqual(time["x"] + time["width"], cup["x"] + 1)
                     self.assertGreater(time["x"] + time["width"], cup["x"] - 12)
                     self.page.locator(".row").hover()
-                    for pinned in (False, True):            # pointed at, and then pinned without the pointer
+                    for _ in ("pointed at", "pinned, without the pointer"):
                         time, cup, pin = boxes()
                         self.assertLessEqual(cup["x"] + cup["width"], pin["x"])
                         self.assertLessEqual(time["x"] + time["width"], cup["x"] + 1)

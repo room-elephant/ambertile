@@ -34,7 +34,9 @@ enum Icon {
         // Drawn again for each appearance, as a menu bar can be dark in the light theme.
         let image = NSImage(size: NSSize(width: width, height: 20), flipped: true) { _ in
             let dark = !isTemplate && NSAppearance.currentDrawing().isDark
-            var ink: NSColor = isTemplate ? .black : dark ? .white : onAmber
+            let coloured: NSColor = dark ? .white : onAmber
+            let plain: NSColor = isTemplate ? .black : coloured
+            var ink = plain
             let badge = NSRect(x: 0, y: 0, width: mark, height: 20)
             switch look {
             case .waiting:
@@ -54,7 +56,7 @@ enum Icon {
             text.draw(at: NSPoint(x: 26, y: (20 - size.height) / 2), withAttributes: [.font: font, .foregroundColor: ink])
             Rings.draw(limits, at: NSPoint(x: end + 6, y: 1), dark: dark)
             // Never amber, nor faded: it says nothing about the user being needed.
-            if let cup { Self.cup(cup, at: NSPoint(x: mark + 3, y: 2), isTemplate ? .black : dark ? .white : onAmber) }
+            if let cup { Self.cup(cup, at: NSPoint(x: mark + 3, y: 2), plain) }
             return true
         }
         image.isTemplate = isTemplate
