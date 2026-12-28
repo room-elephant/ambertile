@@ -119,12 +119,14 @@ final class Behind {
 
     /// Whether nobody sees it when ours go under all others: no window under them may be where they show.
     nonisolated static func canHold(_ ours: [Int], in all: [Window]) -> Bool {
-        all.indices.filter { ours.contains(all[$0].number) }.allSatisfy { own in
-            let shows = all[..<own].reduce([all[own].frame]) { parts, above in parts.flatMap { cut(above.frame, outOf: $0) } }
-            return !all[(own + 1)...].contains { under in
-                !ours.contains(under.number) && shows.contains { !$0.intersection(under.frame).isEmpty }
+        for (index, own) in all.enumerated() where ours.contains(own.number) {
+            var shows = [own.frame]
+            for above in all[..<index] { shows = shows.flatMap { cut(above.frame, outOf: $0) } }
+            for under in all[(index + 1)...] where !ours.contains(under.number) {
+                if shows.contains(where: { !$0.intersection(under.frame).isEmpty }) { return false }
             }
         }
+        return true
     }
 
     /// What is left of a rectangle, in at most four parts.
