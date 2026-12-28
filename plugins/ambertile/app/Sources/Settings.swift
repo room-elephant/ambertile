@@ -97,7 +97,7 @@ struct GeneralSettings: View {
             Section {
                 Toggle(isOn: Binding(get: { awake.state.isAllowed }, set: { awake.allow($0) })) {
                     Text("Let sessions keep the Mac awake")
-                    Text("Adds a cup to sessions at work. Click one, and the Mac stays awake while a background command of that session runs.\nFor at most 2 hours per command, and not on battery below 20%. Closing the lid still puts the Mac to sleep.")
+                    Text("Adds a cup to every session. Click one, and the Mac stays awake while a background command of that session runs.\nFor at most 2 hours per command, and not on battery below 20%. Closing the lid still puts the Mac to sleep.")
                 }
             }
             Section {

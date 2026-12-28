@@ -125,7 +125,7 @@ behaves differently there:
   "Let sessions keep the Mac awake".
 - **Every session has a pin.** The page sends the session's id and whether to pin it, and the app runs `pin_session.py` with the command
   in `sessions.json`. The app tells the page if nothing came of it.
-- **A session at work can have a cup,** which [keeps the Mac awake](#keeping-the-mac-awake). The page sends the session's id and whether
+- **Every session that hasn't ended can have a cup,** which [keeps the Mac awake](#keeping-the-mac-awake). The page sends the session's id and whether
   it is on. The app tells the page what each cup shows, or that the user wants none.
 - **The panel tells the app its height,** and what its buttons ask for. The window's filter is in the toolbar, and
   the app passes on what is typed.

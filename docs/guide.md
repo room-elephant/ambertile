@@ -100,7 +100,7 @@ Claude Code keeps your Mac awake while Claude works on a turn, but not while onl
 build. The app can do that. Turn on "Let sessions keep the Mac awake" in Settings, under General. Nothing is kept awake yet: you
 choose for which sessions.
 
-- **Point at a session at work and click the cup,** left of the pin. It works before the command has started too, and stays on
+- **Point at a session and click the cup,** left of the pin. You can do so before you even send the prompt, and it stays on
   for the session's next commands. Click it again to turn it off.
 - **A full cup means that your Mac is being kept awake.** An empty one is on, but your Mac may sleep, and the line under the
   session's commands says why. The menu bar shows a cup too: full if any session keeps your Mac awake.

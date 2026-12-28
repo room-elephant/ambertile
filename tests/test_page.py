@@ -823,15 +823,13 @@ class TestPage(unittest.TestCase):
                     self.awake(None)
                     expect(cup).to_be_hidden()
 
-    def test_only_a_session_at_work_has_a_cup(self):
-        idle = session("idle", sid="a")
-        self.open_in_app("window", live=[idle], ended=[self.ended(1, sid="e")])
+    def test_every_session_has_a_cup_until_it_ends(self):
+        states = ("waiting", "asked", "running", "idle")        # an idle one can be turned on before a prompt
+        self.open_in_app("window", live=[session(s, sid=s, short=s) for s in states],
+                         left=[session("idle", sid="l", stop="x")], ended=[self.ended(1, sid="e")])
         self.awake({})
-        for card in self.page.locator(".held").all():
-            card.hover()
-            expect(card.locator(".cup")).to_be_hidden()
-        self.awake({"a": (False, "Will keep it awake")})        # its command ended, but it is still on
-        expect(self.page.locator("#idle .cup")).to_be_visible()
+        expect(self.page.locator(".held:has(> .cup:not([hidden]))")).to_have_count(5)
+        expect(self.page.locator("#ended .cup")).to_be_hidden()
 
     def test_the_wide_lists_stay_in_columns_with_cups(self):
         self.page.set_viewport_size({"width": 1120, "height": 2000})

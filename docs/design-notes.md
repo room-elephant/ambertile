@@ -412,6 +412,8 @@ both at once.
 - **It is for each session, not for all.** Nothing tells a build from a dev server, but the user can. One setting for every session would
   have kept the Mac awake for each dev server.
 - **A setting of its own, off at first,** so that nobody gets another icon on their sessions without asking. It is also where the limits are told.
+- **Every session that hasn't ended has a cup,** also an idle one. It was first only on those at work, but then it couldn't be turned on
+  before sending a prompt and walking away.
 - **It stays on for the session, not for one command.** A session that waits, checks and waits again would need a click each time.
 - **It waits for the process to exit,** which macOS reports for any process. Going by `shell` instead would hold on when a command
   ends without a hook, until some session does something. Rebuilding every 30 seconds would find that, but costs work all the while.

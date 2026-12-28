@@ -948,8 +948,8 @@
       p.title = on ? "Unpin" : "Pin";
       p.setAttribute("aria-label", p.title + " " + (s.name || "unnamed session"));
       const cup = cups && cups[s.sid], c = h.querySelector(".cup");
-      // One with nothing to stay awake for has none, unless it is on already.
-      c.hidden = !cups || !(cup || s.state === "running" || s.state !== "ended" && s.commands.length);
+      // An idle one has it too, to turn on before a prompt.
+      c.hidden = !cups || s.state === "ended";
       c.classList.toggle("on", Boolean(cup));
       c.classList.toggle("full", Boolean(cup && cup.full));
       c.title = cup ? "Let the Mac sleep"
