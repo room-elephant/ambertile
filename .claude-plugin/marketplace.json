@@ -1,6 +1,6 @@
 {
   "name": "ambertile-marketplace",
-  "owner": { "name": "João Borges" },
+  "owner": { "name": "Room Elephant" },
   "description": "Ambertile, which tells you which Claude Code session needs you.",
   "plugins": [
     {
