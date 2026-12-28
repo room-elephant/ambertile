@@ -2,7 +2,8 @@
 
 <p align="center">
   <strong>Know which Claude Code session needs you.</strong><br>
-  All the sessions on your Mac, in the menu bar or on a page in your browser.
+  All the sessions on your Mac, in the menu bar or on a page in your browser.<br>
+  <a href="https://roomelephant.com/projects/ambertile/">Ambertile on roomelephant.com</a>
 </p>
 
 <p align="center">
