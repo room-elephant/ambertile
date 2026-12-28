@@ -163,6 +163,8 @@ flowchart LR
 - **Which sessions have it on is only in the app's memory,** so it is off after a restart. The setting itself is the app's own.
 - **Seen in Claude Code** (2.1.358): during a turn it runs `caffeinate -i -t 300`. That was still there 16 to 19 seconds after a turn that left a
   command running, and gone at 2 minutes. When the command ended, the status went to `busy` and `caffeinate` came back.
+- **While a subagent works after the turn has ended,** the status stays `busy` and `caffeinate` stays too: seen for 3 minutes, in which a new one
+  replaced the old after 4. So the app does nothing for a subagent.
 - **A command's process** is a direct child of the session's, with `shell-snapshots` in its arguments. Seen with zsh, macOS's bash and
   a subagent's command. No other child had it.
 - **`shell` came 6 to 9 ms after** a `Stop` hook had started, and the rebuild about 120 ms after that.
