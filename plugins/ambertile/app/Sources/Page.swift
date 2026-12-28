@@ -12,6 +12,7 @@ final class Page: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     @Published private(set) var problem = "Loading sessions"
     private let model: Model
     private let usage: Usage
+    private let awake: Awake
     private let view: View
     private let file: URL
     private let received: ([String: Any]) -> Void
@@ -21,10 +22,11 @@ final class Page: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     private var filterText = ""
     private var watching: Set<AnyCancellable> = []
 
-    /// `received` gets what the page asks for, except for opening, stopping or pinning a session.
-    init(_ model: Model, _ usage: Usage, _ view: View, received: @escaping ([String: Any]) -> Void) {
+    /// `received` gets what the page asks for, except for what it asks about one session.
+    init(_ model: Model, _ usage: Usage, _ awake: Awake, _ view: View, received: @escaping ([String: Any]) -> Void) {
         self.model = model
         self.usage = usage
+        self.awake = awake
         self.view = view
         self.received = received
         file = model.folder.appending(path: "index.html")
@@ -44,6 +46,7 @@ final class Page: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         model.notPinned.sink { [weak self] in self?.call("notPinned(sid)", ["sid": $0]) }.store(in: &watching)
         model.notStopped.sink { [weak self] in self?.call("notStopped(sid)", ["sid": $0]) }.store(in: &watching)
         usage.$limits.sink { [weak self] in self?.show($0) }.store(in: &watching)
+        awake.$state.sink { [weak self] in self?.show($0) }.store(in: &watching)
         refresh()
     }
 
@@ -85,6 +88,8 @@ final class Page: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
 
     private func show(_ limits: [Limit]) { call("usage(limits)", ["limits": limits.map(\.forPage)]) }
 
+    private func show(_ state: Awake.State) { call("awake(cups)", ["cups": state.forPage ?? NSNull()]) }
+
     /// Values go in as arguments, so nothing in the sessions is ever run as code.
     private func call(_ function: String, _ arguments: [String: Any]) {
         guard loaded else { return }
@@ -97,13 +102,14 @@ final class Page: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        web.evaluateJavaScript("typeof window.ambertile?.notPinned === 'function' && window.ambertile.credits === true") { [weak self] fits, _ in
+        web.evaluateJavaScript("typeof window.ambertile?.awake === 'function'") { [weak self] fits, _ in
             guard let self else { return }
             guard fits as? Bool == true else {
-                self.problem = "This needs version 0.1.0 of the Ambertile plugin or later."
+                self.problem = "This needs version 0.2.0 of the Ambertile plugin or later."
                 return
             }
             self.loaded = true
+            self.show(self.awake.state)      // first, or every session would be drawn twice
             self.show()
             self.show(self.usage.limits)
             if !self.filterText.isEmpty { self.filter(self.filterText) }
@@ -124,6 +130,8 @@ final class Page: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             model.stop(sid)
         } else if let sid = body["pin"] as? String, let on = body["on"] as? Bool {
             model.pin(sid, on)
+        } else if let sid = body["awake"] as? String, let on = body["on"] as? Bool {
+            awake.turn(sid, on)
         } else {
             received(body)
         }

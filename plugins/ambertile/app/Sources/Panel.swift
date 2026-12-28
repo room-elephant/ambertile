@@ -19,10 +19,12 @@ final class Panel: NSObject, NSWindowDelegate {
     private let dashboard: Dashboard
     private let settings: Settings
     private var height: CGFloat = 300
+    /// Its left edge, from when it opened until it closes.
+    private var left: CGFloat?
     private var closedAt = Date.distantPast
     private var watching: Set<AnyCancellable> = []
 
-    init(_ model: Model, _ usage: Usage, _ dashboard: Dashboard, _ settings: Settings) {
+    init(_ model: Model, _ usage: Usage, _ awake: Awake, _ dashboard: Dashboard, _ settings: Settings) {
         self.model = model
         self.usage = usage
         self.dashboard = dashboard
@@ -38,7 +40,7 @@ final class Panel: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.delegate = self
         // Kept for as long as the app runs, so that the panel opens at once.
-        page = Page(model, usage, .panel) { [weak self] in self?.received($0) }
+        page = Page(model, usage, awake, .panel) { [weak self] in self?.received($0) }
         let content = NSView(frame: window.contentLayoutRect)
         content.wantsLayer = true
         content.layer?.cornerRadius = 14
@@ -53,7 +55,7 @@ final class Panel: NSObject, NSWindowDelegate {
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         let chosen = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).map { _ in }.prepend(())
             .receive(on: DispatchQueue.main)
-        model.$sessions.combineLatest(usage.$limits, chosen).sink { [weak self] in self?.draw($0.0, $0.1) }
+        model.$sessions.combineLatest(usage.$limits, awake.$state, chosen).sink { [weak self] in self?.draw($0.0, $0.1, $0.2.isFull) }
             .store(in: &watching)
         // The opened app is in front by now. The panel stays if nothing could be opened.
         model.opened.sink { [weak self] in if $0.found == .tab || $0.found == .app { self?.close() } }.store(in: &watching)
@@ -63,17 +65,20 @@ final class Panel: NSObject, NSWindowDelegate {
         let look: Icon.Look
         let number: Bool
         let limits: [Limit]
+        let cup: Bool?
     }
     private var drawn: Drawing?
 
-    private func draw(_ sessions: Snapshot, _ limits: [Limit]) {
-        let now = Drawing(look: Icon.look(sessions), number: MenuBar.showsNumber(), limits: MenuBar.shown(limits))
+    private func draw(_ sessions: Snapshot, _ limits: [Limit], _ cup: Bool?) {
+        let now = Drawing(look: Icon.look(sessions), number: MenuBar.showsNumber(), limits: MenuBar.shown(limits),
+                          cup: cup)
         let count = sessions.needsUser.count
         guard now != drawn else { return }
         drawn = now
-        item.button?.image = Icon.image(now.look, number: now.number, limits: now.limits)
+        item.button?.image = Icon.image(now.look, number: now.number, limits: now.limits, cup: cup)
         item.button?.setAccessibilityLabel("Ambertile, " + (count == 0 ? "nothing needs you"
             : count == 1 ? "1 session needs you" : "\(count) sessions need you")
+            + (cup.map { $0 ? ", keeping the Mac awake" : ", not keeping the Mac awake now" } ?? "")
             + now.limits.map { ", \($0.title)\($0.window == nil ? "" : " limit") \($0.number)%" }.joined())
     }
 
@@ -99,6 +104,7 @@ final class Panel: NSObject, NSWindowDelegate {
         guard window.isVisible else { return }
         closedAt = Date()
         window.orderOut(nil)
+        left = nil
         item.button?.highlight(false)
         usage.isShown(.panel, false)
     }
@@ -108,15 +114,21 @@ final class Panel: NSObject, NSWindowDelegate {
 
     func windowDidResignKey(_ notification: Notification) { close() }
 
-    /// Under the icon, as high as its content, and never off the screen.
+    /// Under the icon, as high as its content, and never off the screen. Once open it doesn't move sideways:
+    /// the icon gets wider with a cup or a number, often from a click in the panel itself.
     private func place() {
         guard let icon = item.button?.window, let screen = icon.screen else { return }
         let top = icon.frame.minY - 6, area = screen.visibleFrame
         let size = NSSize(width: Self.width, height: min(height, Self.maxHeight, top - area.minY - 10))
-        let x = min(icon.frame.minX, area.maxX - size.width - 8)
-        window.setFrame(NSRect(x: max(x, area.minX + 8), y: top - size.height, width: size.width, height: size.height),
+        let x = left ?? Self.left(icon.frame, area)
+        left = x
+        window.setFrame(NSRect(x: x, y: top - size.height, width: size.width, height: size.height),
                         display: true)
         window.invalidateShadow()
+    }
+
+    static func left(_ icon: NSRect, _ area: NSRect) -> CGFloat {
+        max(min(icon.minX, area.maxX - width - 8), area.minX + 8)
     }
 
     private func received(_ message: [String: Any]) {

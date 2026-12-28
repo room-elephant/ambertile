@@ -160,6 +160,7 @@ Around that:
 - **A session left running without its terminal is live:** never mark it `ended`. No terminal alone proves
   nothing. The page offers the stop command, and the plugin never stops a session itself. Only the app does, for one
   without a terminal, when the user clicks Stop.
+- **A command's arguments are only searched,** in `arguments`, to tell which process is a command. Never save, show or log them.
 - **Offer to stop a process only if its start time is the one saved for the session.** Without that, the pid may be
   another program's.
 - **The stop command compares the start time before its `kill -9`,** as a copied command can outlive its pid, and
@@ -248,7 +249,9 @@ Around that:
 - **The status line step must never delay or break the user's own,** and only the user connects it. Change nothing in Claude
   Code's `settings.json` but the text of `statusLine`.
 - **After changing the app's code,** run `tests/macos_app/test.sh`.
-- **The page sends the app only a session's id,** and whether to pin it, never a command or a path.
+- **The page sends the app only a session's id,** and whether to pin it or keep the Mac awake for it, never a command, a pid or a path.
+- **Only a command's own process keeps the Mac awake,** never a session or its other children. If it isn't found, hold nothing and say so.
+- **A full cup always means that the Mac is kept awake,** and never amber. Whatever lets the Mac sleep empties it.
 - **After changing the page, look at it in the app's window too,** as WebKit lays out some things unlike Chrome.
 - **Its `Session` has only the fields of `session_view` that it uses.** Renaming or removing one of those breaks the app.
 - **Blocking work goes through `blocking`,** never in a `Task`: Swift has few threads for those.

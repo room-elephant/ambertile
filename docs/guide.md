@@ -87,11 +87,29 @@ working after one, allow Ambertile again in System Settings.
 
 **Settings** opens from the panel's gear, with Cmd-comma, or by right-clicking the icon. There you choose:
 
+- whether sessions can [keep your Mac awake](#keeping-your-mac-awake)
 - whether the app opens at login, and whether it goes in the Dock while a window is open
 - what the menu bar shows
 - which notifications you get
 - the theme, and how long ended sessions are kept. These two count for the page in your browser too, but only
   the app can change them.
+
+### Keeping your Mac awake
+
+Claude Code keeps your Mac awake while Claude works on a turn, but not while only a background command still runs, such as a long
+build. The app can do that. Turn on "Let sessions keep the Mac awake" in Settings, under General. Nothing is kept awake yet: you
+choose for which sessions.
+
+- **Point at a session and click the cup,** left of the pin. You can do so before you even send the prompt, and it stays on
+  for the session's next commands. Click it again to turn it off.
+- **A full cup means that your Mac is being kept awake.** An empty one is on, but your Mac may sleep, and the line under the
+  session's commands says why. The menu bar shows a cup too: full if any session keeps your Mac awake.
+- **It goes on for a minute after a command ends,** so that Claude can pick up again before your Mac sleeps.
+- **For at most 2 hours per command,** as some never end, such as a dev server. Turn the cup off and on for 2 more.
+- **Not on battery below 20%.** It goes on once you plug in your Mac.
+- **Closing the lid still puts your Mac to sleep.** The display can turn off too.
+- **It is off again** once the session ends or the app restarts.
+- **A command that puts itself in the background,** such as with `nohup … &`, can't be followed, so your Mac may sleep before it is done.
 
 ## Claude's limits
 

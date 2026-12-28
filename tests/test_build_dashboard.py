@@ -954,6 +954,62 @@ class TestProcesses(unittest.TestCase):
             with self.subTest(ancestors=ancestors):
                 self.assertEqual(self.origin(*ancestors), expected)
 
+    SHELL = "/bin/zsh -c source ~/.claude/shell-snapshots/snapshot-zsh-1.sh && eval 'TOKEN=hunter2 make'"
+
+    def commands(self, record, status, args, session_state="S", started=THEN):
+        """What sessions.json says of the commands of the session 10, whose children are 21, 22 and so on."""
+        table = {"10": self.proc(state=session_state)}
+        table.update({pid: self.proc("10" if pid != "30" else "20") for pid in args})
+        asked = []
+
+        def arguments(pids):
+            asked.extend(pids)
+            return {pid: args[pid] for pid in pids}
+        s = dict({"pid": "10", "started": started, "state": "idle"}, **record)
+        with mock.patch.object(sessions, "arguments", arguments):
+            sessions.complete_live(s, {"command": status == "shell", "state": (None, 0)}, table)
+        view = sessions.session_view(s)
+        self.assertNotIn("hunter2", json.dumps([s, view]))
+        return [p["pid"] for p in view["processes"]], view["commands"], asked
+
+    def test_a_sessions_commands_are_found_among_its_children(self):
+        # 22 is an MCP server, and 30 is what a command started.
+        args = {"21": self.SHELL, "22": "node server.js", "23": self.SHELL, "30": self.SHELL}
+        found, words, _ = self.commands({"commands": ["Build", "Serve"]}, "shell", args)
+        self.assertEqual((found, words), ([21, 23], ["Build", "Serve"]))
+
+    def test_a_commands_start_is_in_seconds(self):
+        self.assertEqual(sessions.start_time(self.THEN), 1797469323)
+
+    def test_just_after_a_turn_the_registry_can_still_say_busy(self):
+        found, words, _ = self.commands({"commands": ["Build"], "event": "Stop"}, "busy", {"21": self.SHELL})
+        self.assertEqual((found, words), ([21], ["Build"]))
+
+    def test_no_command_is_guessed(self):
+        args = {"21": self.SHELL}
+        for why, call in (
+                ("none has a snapshot", ({}, "shell", {"21": "node server.js"})),
+                ("the turn ended without one", ({"event": "Stop"}, "idle", args)),
+                ("a turn is under way, with commands of its own",
+                 ({"commands": ["Build"], "event": "UserPromptSubmit", "state": "running"}, "busy", args))):
+            with self.subTest(why):
+                self.assertEqual(self.commands(*call)[0], [])
+        with self.subTest("the pid is another process's by now"):
+            found, _, asked = self.commands({}, "shell", args, started="Mon Dec 14 01:02:03 2026")
+            self.assertEqual((found, asked), ([], []))
+
+    @macos_only
+    def test_arguments_of_a_real_process(self):
+        child = subprocess.Popen(["/bin/sh", "-c", "sleep 30; : shell-snapshots"])
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        pid, procs = str(child.pid), sessions.processes()
+        me = str(os.getpid())
+        self.assertIn("shell-snapshots", sessions.arguments([pid])[pid])
+        self.assertIn({"pid": child.pid, "started": sessions.start_time(procs[pid].started)},
+                      sessions.command_processes(me, procs[me].started, procs))
+        self.assertLess(abs(sessions.start_time(procs[pid].started) - time.time()), 60)
+
     def test_origin_survives_an_unusable_table(self):
         self.assertEqual(sessions.origin("10", {}), "")
         self.assertEqual(sessions.origin(None, {}), "")

@@ -387,6 +387,8 @@ both at once.
   tasks, place, order and filter are shared.
 - **The panel is an `NSPanel`, not SwiftUI's `MenuBarExtra`,** which can't be closed by the app, nor sized to a page.
   Its page stays loaded, so the panel opens at once.
+- **The open panel never moves sideways.** It was placed under the icon again whenever its height changed. A click on a cup changes
+  both the height and the icon's width, so the panel jumped away from under the pointer.
 - **WebKit isn't Chrome.** It ignored `contain: size` on the mosaic, which made each card that needs the user 528px
   tall. So `test_page.py` runs in both. Playwright's WebKit is close to the Mac's own, but not the same one.
 
@@ -406,6 +408,28 @@ both at once.
 - **`UserNotifications` is imported with `@preconcurrency`.** Without it Xcode 16.4 refuses to read the notification
   settings, though Swift 6.3.3 builds it. CI's Mac job stays on the older Xcode to find such things.
 - **A method is never passed to `Binding(set:)` as it is.** With Swift 6.3.3 that crashed the compiler. A closure doesn't.
+
+### Keeping the Mac awake
+
+- **It is for each session, not for all.** Nothing tells a build from a dev server, but the user can. One setting for every session would
+  have kept the Mac awake for each dev server.
+- **A setting of its own, off at first,** so that nobody gets another icon on their sessions without asking. It is also where the limits are told.
+- **Every session that hasn't ended has a cup,** also an idle one. It was first only on those at work, but then it couldn't be turned on
+  before sending a prompt and walking away.
+- **It stays on for the session, not for one command.** A session that waits, checks and waits again would need a click each time.
+- **It waits for the process to exit,** which macOS reports for any process. Going by `shell` instead would hold on when a command
+  ends without a hook, until some session does something. Rebuilding every 30 seconds would find that, but costs work all the while.
+- **Holding for any child would never let go,** as MCP servers last as long as the session.
+- **The time and the pid are both compared,** once macOS listens, as a command can exit just before that.
+- **It holds for a minute after a command ends.** An idle Mac sleeps within seconds once nothing holds it, and did so just as Claude picked up again. A session
+  that waits, checks and waits again would have stopped after its first command.
+- **2 hours for each command, not for the session,** so that a dev server doesn't use up the time of a build beside it.
+- **The line has a number, not which command was let go,** as nothing matches a process to its description.
+- **The reason that macOS lists** (`pmset -g assertions`) says nothing about the session, as any user of the Mac can read it.
+- **A text button under the command was drawn first.** It was easier to find, but was on every session with a command.
+- **The cup is left of the pin,** so that the pin stays in its place on sessions without one. While the pin doesn't show, a cup that is on is at
+  the edge instead, and slides aside with the time. It first kept the pin's place free, which looked like something was missing. In the window's wide list every idle row has room for it
+  while the setting is on, or the places would not line up.
 
 ### Claude's limits are in the app, not in the plugin
 

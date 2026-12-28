@@ -6,10 +6,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var dashboard: Dashboard?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let model = Model(), usage = Usage(claudeDir: { model.sessions.claudeDir }), dashboard = Dashboard(model, usage)
-        let notices = Notices(model, usage, dashboard, .current()), settings = Settings(model, usage, notices)
+        let model = Model(), usage = Usage(claudeDir: { model.sessions.claudeDir }), awake = Awake(model.$sessions)
+        let dashboard = Dashboard(model, usage, awake)
+        let notices = Notices(model, usage, dashboard, .current()), settings = Settings(model, usage, awake, notices)
         NSApp.mainMenu = mainMenu(settings)
-        panel = Panel(model, usage, dashboard, settings)
+        panel = Panel(model, usage, awake, dashboard, settings)
         self.dashboard = dashboard
     }
 
