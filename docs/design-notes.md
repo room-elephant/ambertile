@@ -425,7 +425,8 @@ both at once.
 - **The line has a number, not which command was let go,** as nothing matches a process to its description.
 - **The reason that macOS lists** (`pmset -g assertions`) says nothing about the session, as any user of the Mac can read it.
 - **A text button under the command was drawn first.** It was easier to find, but was on every session with a command.
-- **The cup is left of the pin,** so that the pin stays in its place on sessions without one. In the window's wide list every idle row has room for it
+- **The cup is left of the pin,** so that the pin stays in its place on sessions without one. While the pin doesn't show, a cup that is on is at
+  the edge instead, and slides aside with the time. It first kept the pin's place free, which looked like something was missing. In the window's wide list every idle row has room for it
   while the setting is on, or the places would not line up.
 
 ### Claude's limits are in the app, not in the plugin

@@ -277,19 +277,21 @@
   .pin, .cup { position: absolute; right: var(--right); top: var(--top); display: grid; place-items: center;
     width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: none;
     color: var(--ink); opacity: 0; cursor: default; }
-  .pin, .cup { transition: opacity .2s; }
+  .pin, .cup { transition: opacity .2s, translate .2s ease; }
   .held:hover > :is(.pin, .cup), :is(.pin, .cup):is(.on, :focus-visible) { opacity: 1; }
   /* The cup is left of the pin. Without steam it is off, and full while the Mac is kept awake. Never amber. */
   .cup { right: calc(var(--right) + 20px); }
   .cup[hidden] { display: none; }
+  /* At the edge while the pin doesn't show, and aside with the time when it does. */
+  .held:not(:hover, :has(> .pin:is(.on, :focus-visible))) > .cup:is(.on, :focus-visible) { translate: 20px 0; }
   .cup:not(.on) { color: var(--soft); }
   .cup:not(.on) .steam { display: none; }
   .cup.full .body { fill: currentColor; }
   .app .awake { margin: 0; font-size: 12px; line-height: 17px; color: var(--soft); }
   .app .awake:empty { display: none; }
   .held :is(.facts > .end, .head > .since) { transition: translate .2s ease; }
-  .held:is(:hover, :has(> .pin:is(.on, :focus-visible))) :is(.facts > .end, .head > .since) { translate: -18px 0; }
-  .held:has(> .cup:not([hidden])):is(:hover, :has(> .cup:is(.on, :focus-visible))) :is(.facts > .end, .head > .since) { translate: -38px 0; }
+  .held:is(:hover, :has(> :is(.pin, .cup):is(.on, :focus-visible))) :is(.facts > .end, .head > .since) { translate: -18px 0; }
+  .held:has(> .cup:not([hidden])):is(:hover, :has(> .pin:is(.on, :focus-visible)):has(> .cup:is(.on, :focus-visible))) :is(.facts > .end, .head > .since) { translate: -38px 0; }
   @media (prefers-reduced-motion: reduce) { .pin, .cup, .held :is(.facts > .end, .head > .since) { transition: none; } }
   :is(.pin, .cup):hover { background: color-mix(in srgb, currentColor 14%, transparent); }
   .held:has(> .waiting) > :is(.pin, .cup.on) { color: var(--on-amber); }

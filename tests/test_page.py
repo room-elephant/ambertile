@@ -831,6 +831,32 @@ class TestPage(unittest.TestCase):
         expect(self.page.locator(".held:has(> .cup:not([hidden]))")).to_have_count(5)
         expect(self.page.locator("#ended .cup")).to_be_hidden()
 
+    def test_a_cup_takes_the_pins_place_until_the_pin_shows(self):
+        self.page.emulate_media(reduced_motion="reduce")
+        for view, width in (("panel", 400), ("window", 1120), ("window", 480)):
+            for state in ("waiting", "asked", "running", "idle"):
+                with self.subTest(view=view, width=width, state=state):
+                    self.page.set_viewport_size({"width": width, "height": 800})
+                    s = session(state, sid="a", name="T")
+                    self.page.mouse.move(0, 0)
+                    self.open_in_app(view, live=[s])
+                    self.page.set_viewport_size({"width": width, "height": 800})
+                    self.awake({"a": (True, "Keeping it awake")})
+
+                    def boxes():
+                        return (self.page.locator(c).bounding_box() for c in (".since", ".cup svg", ".pin svg"))
+                    time, cup, pin = boxes()
+                    self.assertAlmostEqual(cup["x"], pin["x"], delta=.5)
+                    self.assertLessEqual(time["x"] + time["width"], cup["x"] + 1)
+                    self.assertGreater(time["x"] + time["width"], cup["x"] - 12)
+                    self.page.locator(".row").hover()
+                    for pinned in (False, True):            # pointed at, and then pinned without the pointer
+                        time, cup, pin = boxes()
+                        self.assertLessEqual(cup["x"] + cup["width"], pin["x"])
+                        self.assertLessEqual(time["x"] + time["width"], cup["x"] + 1)
+                        self.page.mouse.move(0, 0)
+                        self.show(live=[dict(s, pinned=True)])
+
     def test_the_wide_lists_stay_in_columns_with_cups(self):
         self.page.set_viewport_size({"width": 1120, "height": 2000})
         self.open_in_app("window", live=[
