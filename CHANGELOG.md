@@ -4,8 +4,8 @@ What changes for you, newest first.
 
 ## 0.2.1
 
-- Clicking a notification no longer brings an open dashboard window to the front, only the session's tab. Update the app:
-  `/ambertile:app`.
+- Clicking a session's notification no longer brings an open dashboard window to the front, only the session's tab. The
+  dashboard still opens if there is no tab to show. Update the app: `/ambertile:app`.
 
 ## 0.2.0
 

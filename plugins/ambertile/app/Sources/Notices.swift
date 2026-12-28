@@ -206,6 +206,7 @@ final class Notices: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     /// Goes to the session's tab, or to the dashboard if there is none to show.
     func open(_ sid: String) async {
+        if model.hasTab(sid) { Behind.shared.goesToTab() }
         if await model.open(sid) == .none { dashboard.open() }
     }
 

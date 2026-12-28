@@ -51,6 +51,8 @@ final class Model: ObservableObject {
         }
     }
 
+    func hasTab(_ sid: String) -> Bool { sessions.live.contains { $0.sid == sid && $0.hasTab } }
+
     /// The page sends only an id, and only a session that has a tab is opened.
     @discardableResult
     func open(_ sid: String) async -> Opener.Found {

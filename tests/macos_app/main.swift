@@ -236,6 +236,51 @@ MainActor.assumeIsolated {
     check("the frontmost stays", places([1], [1, 2]).isEmpty)
     check("two, from front to back", places([4, 3], [1, 3, 4]) == [[3, 1], [4, 3]])
     check("one that isn't on screen", places([9], [1, 2]).isEmpty && places([9], []).isEmpty)
+
+    // With windows, as only macOS can tell where they are
+    NSApplication.shared.setActivationPolicy(.accessory)
+    @MainActor func window() -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 120, height: 60), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.orderFrontRegardless()
+        return window
+    }
+    func order() -> [Int] {
+        let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        return all.compactMap { $0[kCGWindowNumber as String] as? Int }
+    }
+    func wait(_ seconds: Double) { RunLoop.main.run(until: Date() + seconds) }
+    let covered = window(), cover = window(), behind = Behind()
+    @MainActor func isBehind() -> Bool {
+        guard let under = order().firstIndex(of: covered.windowNumber), let over = order().firstIndex(of: cover.windowNumber) else { return false }
+        return covered.level == .normal && over < under
+    }
+    wait(0.1)
+    check("a window behind another, to begin with", isBehind())
+    behind.hold(clicked: false)
+    check("it is held as the app becomes active", covered.level.rawValue < NSWindow.Level.normal.rawValue)
+    behind.putBack()
+    wait(0.1)
+    check("a click on a notification leaves it there", isBehind())
+    behind.hold(clicked: false)
+    wait(0.05)
+    behind.hold(clicked: false)
+    wait(0.07)
+    check("active again while it is held: it still is", covered.level.rawValue < NSWindow.Level.normal.rawValue)
+    wait(0.2)
+    check("and is let go", isBehind())
+    behind.hold(clicked: false)
+    behind.hold(clicked: false)
+    behind.putBack()
+    wait(0.1)
+    check("or put back", isBehind())
+    behind.hold(clicked: true)
+    check("one that the user clicks isn't held", covered.level == .normal)
+    behind.show()
+    behind.hold(clicked: false)
+    check("nor is one that is to be shown", covered.level == .normal)
+    covered.close()
+    cover.close()
 }
 
 // Why the status line wasn't changed

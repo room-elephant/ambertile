@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var dashboard: Dashboard?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        _ = Behind.shared
         let model = Model(), usage = Usage(claudeDir: { model.sessions.claudeDir }), awake = Awake(model.$sessions)
         let dashboard = Dashboard(model, usage, awake)
         let notices = Notices(model, usage, dashboard, .current()), settings = Settings(model, usage, awake, notices)

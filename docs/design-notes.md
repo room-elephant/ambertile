@@ -410,7 +410,8 @@ both at once.
   flicker, though it took 10 ms. So as the app becomes active, a window behind others gets a lower level, which keeps it
   there, until the event says why or 0.1 seconds have passed. A window that refuses to be the key one was raised all the
   same, and AppKit does it without calling any method of the window. The app also gives the keyboard back at once, as
-  finding the tab took a second.
+  finding the tab took a second, but only for a notification that goes to a tab: the dashboard needs it. Which app had it
+  comes from macOS, as the frontmost window can be another app's, such as when the user is on the desktop.
 - **`UserNotifications` is imported with `@preconcurrency`.** Without it Xcode 16.4 refuses to read the notification
   settings, though Swift 6.3.3 builds it. CI's Mac job stays on the older Xcode to find such things.
 - **A method is never passed to `Binding(set:)` as it is.** With Swift 6.3.3 that crashed the compiler. A closure doesn't.
