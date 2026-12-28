@@ -138,7 +138,8 @@ The app also notifies you, through macOS, when a session:
 - **stops with an error.**
 
 It compares each new `sessions.json` with the one before. `finishedTs` there says when the last turn ended by itself,
-so an interrupted one gives no notification. Clicking one goes to the session's tab, like clicking its card. It
+so an interrupted one gives no notification. Clicking one goes to the session's tab, like clicking its card, and
+leaves the app's own windows where they were. If there is no tab to show, or it is about a limit, the dashboard opens. It
 disappears once it is out of date, such as when you send a prompt. The app keeps which ones you want, not the plugin.
 
 ### Keeping the Mac awake

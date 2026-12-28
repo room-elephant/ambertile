@@ -229,6 +229,93 @@ let service = pid_t(run("/usr/bin/pgrep", ["-x", "usernoted"]).output.split(sepa
 if let service { check("a click on a notification", Notices.areSent(by: service)) }
 check("another program, or one that is gone", !Notices.areSent(by: getpid()) && !Notices.areSent(by: 0))
 
+// Where the app's windows go back to after a click on a notification
+MainActor.assumeIsolated {
+    func places(_ ours: [Int], _ all: [Int]) -> [[Int]] { Behind.places(of: ours, in: all).map { [$0.window, $0.above] } }
+    check("a window behind others", places([3], [1, 2, 3, 4]) == [[3, 2]])
+    check("the frontmost stays", places([1], [1, 2]).isEmpty)
+    check("two, from front to back", places([4, 3], [1, 3, 4]) == [[3, 1], [4, 3]])
+    check("one that isn't on screen", places([9], [1, 2]).isEmpty && places([9], []).isEmpty)
+
+    let left = CGRect(x: 0, y: 0, width: 50, height: 100), right = CGRect(x: 50, y: 0, width: 50, height: 100), all = left.union(right)
+    let elsewhere = all.offsetBy(dx: 200, dy: 0)
+    check("one that is covered can go under all others", Behind.canHold([2], in: [(1, all), (2, all), (3, all)]))
+    check("also by two together", Behind.canHold([3], in: [(1, left), (2, right), (3, all), (4, all)]))
+    check("one that shows can't, as it would blink", !Behind.canHold([2], in: [(1, left), (2, all), (3, all)]))
+    check("such as on another display", !Behind.canHold([2], in: [(1, elsewhere), (2, all), (3, all)]))
+    check("unless nothing is under that part", Behind.canHold([2], in: [(1, left), (2, all), (3, left), (4, elsewhere)]))
+    check("and its own windows go with it", Behind.canHold([2, 3], in: [(1, left), (2, all), (3, all)]))
+
+    // With windows, as only macOS can tell where they are
+    NSApplication.shared.setActivationPolicy(.accessory)
+    @MainActor func window() -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 120, height: 60), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.orderFrontRegardless()
+        return window
+    }
+    func order() -> [Int] {
+        let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        return all.compactMap { $0[kCGWindowNumber as String] as? Int }
+    }
+    func wait(_ seconds: Double) { RunLoop.main.run(until: Date() + seconds) }
+    let covered = window(), cover = window(), behind = Behind(wait: .seconds(1))
+    @MainActor func isBehind() -> Bool {
+        guard let under = order().firstIndex(of: covered.windowNumber), let over = order().firstIndex(of: cover.windowNumber) else { return false }
+        return covered.level == .normal && over < under
+    }
+    @MainActor func isHeld() -> Bool { covered.level.rawValue < NSWindow.Level.normal.rawValue }
+    wait(0.1)
+    check("a window behind another, to begin with", isBehind())
+    behind.hold(clicked: false)
+    check("it is held as the app becomes active", isHeld())
+    behind.putBack()
+    wait(0.1)
+    check("a click on a notification leaves it there", isBehind())
+    behind.hold(clicked: false)
+    behind.hold(clicked: false)
+    behind.putBack()
+    wait(0.1)
+    check("also when the app becomes active twice", isBehind())
+    behind.hold(clicked: false)
+    wait(0.5)
+    behind.hold(clicked: false)
+    wait(0.7)
+    check("which holds it for longer", isHeld())
+    wait(0.7)
+    check("and not for ever", !isHeld())
+
+    // Letting go can have swapped them, if another app came to the front meanwhile.
+    cover.orderFrontRegardless()
+    wait(0.1)
+    let quick = Behind(wait: .milliseconds(50))
+    quick.hold(clicked: false)
+    wait(0.3)
+    // This isn't the active app, and macOS lets no other bring a window to the front in the usual way.
+    covered.orderFrontRegardless()
+    wait(0.1)
+    check("one that was let go and came to the front", !isBehind())
+    quick.putBack()
+    wait(0.1)
+    check("still goes back for a late notification", isBehind())
+
+    var opens = false
+    behind.hold(clicked: false)
+    Task { await behind.goesToTab(); opens = true }
+    wait(0.2)
+    check("a tab isn't opened before the windows are back", !opens)
+    behind.putBack()
+    wait(0.2)
+    check("but then it is", opens && isBehind())
+    behind.hold(clicked: true)
+    check("one that the user clicks isn't held", !isHeld())
+    behind.show()
+    behind.hold(clicked: false)
+    check("nor is one that is to be shown", !isHeld())
+    covered.close()
+    cover.close()
+}
+
 // Why the status line wasn't changed
 MainActor.assumeIsolated {
     check("the script's own reason, after what the shell printed", Usage.problem(Finished(status: 3, output: "hello\n\nNot now.\n")) == "Not now.")

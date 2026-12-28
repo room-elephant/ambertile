@@ -325,9 +325,12 @@ extension NSApplication {
 
     /// With a window it is an app like any other, so that Cmd-Tab and the Dock can find it, unless the user chose not to.
     func bringToFront(_ window: NSWindow) {
+        Behind.shared.show()
         if Self.showsInDock { setActivationPolicy(.regular) }
         activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+        // It is seen even if macOS refuses to make the app active.
+        window.orderFrontRegardless()
     }
 
     /// The setting is changed in a window, so it counts at once.
