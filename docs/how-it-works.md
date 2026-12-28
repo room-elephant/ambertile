@@ -157,7 +157,7 @@ flowchart LR
 
 - **The engine looks for commands** when the registry says `shell`, or when the last event was the end of a turn that listed one, as
   the registry can still say `busy` just then. During a turn it doesn't look, so the list is empty.
-- **The app holds each until its process exits,** also once it is no longer listed. It lets go after 2 hours, counted from the click
+- **The app holds each until its process exits,** also once it is no longer listed, and then 1 minute more, for Claude Code to take over. It lets go after 2 hours, counted from the click
   if the command ran already, and holds nothing on battery below 20%.
 - **It asks macOS for one thing:** not to sleep because nobody uses the Mac. macOS takes that back by itself if the app quits.
 - **Which sessions have it on is only in the app's memory,** so it is off after a restart. The setting itself is the app's own.
@@ -165,6 +165,8 @@ flowchart LR
   command running, and gone at 2 minutes. When the command ended, the status went to `busy` and `caffeinate` came back.
 - **While a subagent works after the turn has ended,** the status stays `busy` and `caffeinate` stays too: seen for 3 minutes, in which a new one
   replaced the old after 4. So the app does nothing for a subagent.
+- **With the cup on, on battery and with nobody at the Mac,** the display turned off after 10 minutes and the Mac stayed awake for the rest of a 15-minute
+  command. Without the extra minute it slept 5 seconds after that, before Claude had picked up again.
 - **A command's process** is a direct child of the session's, with `shell-snapshots` in its arguments. Seen with zsh, macOS's bash and
   a subagent's command. No other child had it.
 - **`shell` came 6 to 9 ms after** a `Stop` hook had started, and the rebuild about 120 ms after that.

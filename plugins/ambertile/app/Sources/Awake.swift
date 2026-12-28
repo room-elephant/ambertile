@@ -52,6 +52,8 @@ final class Awake: ObservableObject {
     static let setting = "awake.allowed"
     /// For commands that never end, such as a dev server.
     static let limit: TimeInterval = 2 * 3600
+    /// After a command ends, so that Claude Code can pick up again and keep the Mac awake itself.
+    static let handover: TimeInterval = 60
     static let lowBattery = 20
 
     @Published private(set) var state: State
@@ -63,6 +65,8 @@ final class Awake: ObservableObject {
     /// When the user turned each session's on. Only in memory, so all are off after a restart.
     private var chosen: [String: Date] = [:]
     private var commands: [Command: Listened] = [:]
+    /// The sessions with a command that ended just now, and until when they still keep the Mac awake.
+    private var handingOver: [String: Date] = [:]
     private var timer: Timer?
     private var watching: AnyCancellable?
 
@@ -100,6 +104,7 @@ final class Awake: ObservableObject {
         let isAllowed = defaults.bool(forKey: Self.setting), live = sessions.live + sessions.left, now = now()
         chosen = chosen.filter { sid, _ in isAllowed && live.contains { $0.sid == sid } }
         for (command, listened) in commands where chosen[listened.sid] == nil { forget(command) }
+        handingOver = handingOver.filter { sid, until in chosen[sid] != nil && until > now }
         for session in live {
             guard let since = chosen[session.sid] else { continue }
             // One that is no longer listed stays, as the list is empty during a turn. Its exit is what counts.
@@ -107,19 +112,21 @@ final class Awake: ObservableObject {
                 listen(command, session.sid, since)
             }
         }
-        let isLow = isBatteryLow(), holding = commands.values.filter { $0.until > now }
+        let isLow = isBatteryLow(), holding = commands.values.map(\.until).filter { $0 > now } + handingOver.values
         let isHeld = hold(!isLow && !holding.isEmpty)
 
         var next = State(isAllowed: isAllowed)
         for session in live where chosen[session.sid] != nil {
             let all = commands.values.filter { $0.sid == session.sid }, held = all.filter { $0.until > now }
-            next.cups[session.sid] = State.Cup(isFull: isHeld && !held.isEmpty,
-                                               line: Self.line(session, held: held.count, of: all.count, isLow: isLow, isHeld: isHeld))
+            let isHandingOver = handingOver[session.sid] != nil
+            next.cups[session.sid] = State.Cup(isFull: isHeld && (!held.isEmpty || isHandingOver),
+                                               line: Self.line(session, held: held.count, of: all.count, isHandingOver: isHandingOver,
+                                                               isLow: isLow, isHeld: isHeld))
         }
         if next != state { state = next }
 
         timer?.invalidate()
-        timer = holding.map(\.until).min().map { until in
+        timer = holding.min().map { until in
             let timer = Timer(fire: until, interval: 0, repeats: false) { [weak self] _ in
                 MainActor.assumeIsolated { self?.update() }
             }
@@ -128,10 +135,11 @@ final class Awake: ObservableObject {
         }
     }
 
-    static func line(_ session: Session, held: Int, of all: Int, isLow: Bool, isHeld: Bool) -> String {
+    static func line(_ session: Session, held: Int, of all: Int, isHandingOver: Bool, isLow: Bool, isHeld: Bool) -> String {
         if isLow { return "Not keeping the Mac awake: battery below \(lowBattery)%" }
-        if held > 0, !isHeld { return "macOS didn’t let Ambertile keep the Mac awake" }
+        if held > 0 || isHandingOver, !isHeld { return "macOS didn’t let Ambertile keep the Mac awake" }
         if held > 0 { return held == all ? "Keeping the Mac awake while the lid is open" : "Keeping the Mac awake for \(held) of \(all) commands" }
+        if isHandingOver { return "Keeping the Mac awake for a minute after its command" }
         if all > 0 { return (all == 1 ? "Its command has" : "Its commands have") + " run for 2 hours, so the Mac may sleep" }
         // During a turn the list of commands is the last turn's, so it says nothing about now.
         let isBetweenTurns = session.state == "idle" || session.state == "asked"
@@ -154,7 +162,9 @@ final class Awake: ObservableObject {
     }
 
     private func exited(_ command: Command) {
-        guard commands[command] != nil else { return }
+        guard let listened = commands[command] else { return }
+        // Not after one that was let go already.
+        if listened.until > now() { handingOver[listened.sid] = now() + Self.handover }
         forget(command)
         update()
     }

@@ -421,6 +421,8 @@ both at once.
   ends without a hook, until some session does something. Rebuilding every 30 seconds would find that, but costs work all the while.
 - **Holding for any child would never let go,** as MCP servers last as long as the session.
 - **The time and the pid are both compared,** once macOS listens, as a command can exit just before that.
+- **It holds for a minute after a command ends.** An idle Mac sleeps within seconds once nothing holds it, and did so just as Claude picked up again. A session
+  that waits, checks and waits again would have stopped after its first command.
 - **2 hours for each command, not for the session,** so that a dev server doesn't use up the time of a build beside it.
 - **The line has a number, not which command was let go,** as nothing matches a process to its description.
 - **The reason that macOS lists** (`pmset -g assertions`) says nothing about the session, as any user of the Mac can read it.

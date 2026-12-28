@@ -104,6 +104,7 @@ choose for which sessions.
   for the session's next commands. Click it again to turn it off.
 - **A full cup means that your Mac is being kept awake.** An empty one is on, but your Mac may sleep, and the line under the
   session's commands says why. The menu bar shows a cup too: full if any session keeps your Mac awake.
+- **It goes on for a minute after a command ends,** so that Claude can pick up again before your Mac sleeps.
 - **For at most 2 hours per command,** as some never end, such as a dev server. Turn the cup off and on for 2 more.
 - **Not on battery below 20%.** It goes on once you plug in your Mac.
 - **Closing the lid still puts your Mac to sleep.** The display can turn off too.

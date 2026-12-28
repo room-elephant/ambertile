@@ -376,7 +376,33 @@ Task { @MainActor in
     check("both hold", mac.held)
     await until("one that exits is let go", { !later.process.isRunning && line() == "Keeping the Mac awake while the lid is open" && mac.held })
     build.process.terminate()
-    await until("and when the last one exits, so is the Mac", { !mac.held && line() == "Will keep the Mac awake for its commands" })
+    await until("after the last one, Claude Code has a minute to take over", {
+        mac.held && awake.state.isFull == true && line() == "Keeping the Mac awake for a minute after its command" })
+    mac.low = true
+    awake.update()
+    check("but not with a low battery", !mac.held && awake.state.isFull == false)
+    mac.low = false
+    mac.now += 59
+    awake.update()
+    check("all of that minute", mac.held)
+    mac.now += 1
+    awake.update()
+    check("and then the Mac may sleep", !mac.held && line() == "Will keep the Mac awake for its commands")
+    mac.now = Date()
+    let short = start(), old = start()
+    written.send(session("idle", [short.command], words: ["Build"]))
+    short.process.terminate()
+    await until("another minute", { line().contains("for a minute") })
+    awake.turn("a", false)
+    check("turned off, it lets go at once", !mac.held)
+    awake.turn("a", true)
+    check("and the minute is over", !mac.held)
+    written.send(session("idle", [old.command], words: ["Build"]))
+    mac.now += 7300
+    awake.update()
+    old.process.terminate()
+    await until("none after one that was let go already", { !mac.held && line().hasPrefix("Will keep") })
+    mac.now = Date()
     written.send(session("idle", [build.command], words: ["Build"]))
     check("one that is gone is never held, though still listed", !mac.held)
     written.send(session("idle", [Command(pid: getpid(), started: 1)], words: ["Build"]))
@@ -403,12 +429,16 @@ Task { @MainActor in
         run("/usr/bin/pmset", ["-g", "assertions"]).output.split(separator: "\n").contains {
             $0.contains("pid \(getpid())(") && $0.contains("PreventUserIdleSystemSleep") }
     }
-    let real = Awake(written, defaults: chosen, isBatteryLow: { false })
+    let real = Awake(written, defaults: chosen, now: { mac.now }, isBatteryLow: { false })
     check("macOS knows of nothing yet", !isListed())
     real.turn("a", true)
     check("macOS keeps the Mac awake", isListed())
     last.process.terminate()
-    await until("until the command exits", { !isListed() })
+    await until("until the command exits", { real.state.cups["a"]?.line.contains("for a minute") == true })
+    check("and a minute more", isListed())
+    mac.now += 60
+    real.update()
+    check("then macOS may let it sleep", !isListed())
 
     // When it asks for the usage credits
     final class Asked: @unchecked Sendable { var tokens: [String] = []; var logins = 0; var fails = false }
