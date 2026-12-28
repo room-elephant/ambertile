@@ -2,6 +2,10 @@
 
 What changes for you, newest first.
 
+## 0.2.2
+
+- The plugin's author is now shown as Room Elephant.
+
 ## 0.2.1
 
 - Clicking a session's notification no longer brings an open dashboard window to the front, only the session's tab. The
