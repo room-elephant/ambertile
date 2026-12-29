@@ -74,8 +74,9 @@ instead of going to *Ended*, whatever time you chose for those.
 - **The menu bar icon** is solid amber when a session waits for you, and outlined in amber when one asked you something. Both show
   how many. With nothing for you, it is faded unless a session is running.
 - **Click it for the panel,** with every session. Its window button opens the whole dashboard in a window.
-- **Click a session to go to its tab** in iTerm, Terminal or a JetBrains IDE, its window in VS Code, or its session in the Claude
-  app. Other apps are only brought to the front. The first time, macOS asks whether the app may control iTerm or Terminal.
+- **Click a session to go to its tab** in iTerm, Terminal, Ghostty (1.4 or later) or a JetBrains IDE, its window in
+  VS Code, or its session in the Claude app. Other apps are only brought to the front. The first time, macOS asks whether the
+  app may control iTerm, Terminal or Ghostty.
 - **No icon?** macOS hides some when the menu bar is full. Open Ambertile again, from Applications or Spotlight, and the
   dashboard's window opens.
 - **It notifies you** when a session waits for you, asks you something, finishes, or stops with an error. Click the notification,
@@ -200,8 +201,9 @@ A dashboard that lies is worse than no dashboard, so:
 - **A session shows little.** It was open before you installed the plugin, so only its name and state are known. Run
   `/reload-plugins` in it.
 - **The app says that it needs a newer version of the plugin.** [Update both](../README.md#update).
-- **A click only opens the terminal, not its tab.** macOS asks once whether Ambertile may control iTerm or Terminal. Allow it in
-  System Settings > Privacy & Security > Automation. In other terminals the tab can't be selected.
+- **A click only opens the terminal, not its tab.** macOS asks once whether Ambertile may control iTerm, Terminal or Ghostty.
+  Allow it in System Settings > Privacy & Security > Automation. Ghostty needs to be 1.4 or later, without
+  `macos-applescript = false` in its config. In other terminals the tab can't be selected.
 - **There are no notifications.** Allow them in System Settings > Notifications > Ambertile, and see that a Focus isn't on.
 - **The icon isn't there.** macOS hides some when the menu bar is full. Open the app again, and its window shows.
 - **Claude Code's status line is empty.** `~/.claude/ambertile-usage` was deleted while Claude's limits were on. In the app's

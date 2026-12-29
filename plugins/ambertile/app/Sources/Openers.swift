@@ -29,6 +29,8 @@ enum Opener {
             result = selectITermTab(tty: processes[own]?.tty ?? "")
         case "com.apple.Terminal":
             result = selectTerminalTab(tty: processes[own]?.tty ?? "")
+        case "com.mitchellh.ghostty":
+            result = selectGhosttyTab(tty: processes[own]?.tty ?? "")
         case "com.microsoft.VSCode":
             return openVSCodeWindow(session.cwd, bundle)
         case "com.anthropic.claudefordesktop":
@@ -148,6 +150,42 @@ enum Opener {
                         return "selected"
                     end if
                 end repeat
+            end repeat
+            """)
+    }
+
+    /// Needs Ghostty 1.4, as older ones don't tell a terminal's device. A split behind a zoomed one can't
+    /// get the focus, and Ghostty doesn't say so. So the tab is selected first, and the zoom undone if the
+    /// focus stays elsewhere. It can arrive late, and undoing a zoom that isn't there would make one.
+    private static func selectGhosttyTab(tty: String) -> String {
+        selectTab(of: "com.mitchellh.ghostty", tty: tty, """
+            repeat with w in windows
+                repeat with b in tabs of w
+                    repeat with t in terminals of b
+                        if tty of t is device then
+                            -- By id, as selecting a tab changes the order of the windows.
+                            set found to terminal id (id of t as text)
+                            set itsTab to tab id (id of b as text) of window id (id of w as text)
+                            select tab itsTab
+                            focus found
+                            repeat 10 times
+                                if id of focused terminal of itsTab is id of found then return "selected"
+                                delay 0.05
+                            end repeat
+                            perform action "toggle_split_zoom" on (focused terminal of itsTab)
+                            delay 0.1
+                            focus found
+                            return "selected"
+                        end if
+                    end repeat
+                end repeat
+            end repeat
+            -- One that no window lists.
+            repeat with t in terminals
+                if tty of t is device then
+                    focus t
+                    return "selected"
+                end if
             end repeat
             """)
     }

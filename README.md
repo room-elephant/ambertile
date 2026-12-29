@@ -12,8 +12,8 @@
 
 - **See who is waiting.** The icon turns amber and counts the sessions that need you. Click it to read what each one asks.
 - **Get notified** when a session needs you, finishes, or stops with an error.
-- **Go straight to it.** Click a session to open its tab in iTerm, Terminal or a JetBrains IDE, or its window in VS Code. Other apps are
-  brought to the front.
+- **Go straight to it.** Click a session to open its tab in iTerm, Terminal, Ghostty or a JetBrains IDE, or its window in VS Code.
+  Other apps are brought to the front.
 - **Pick up where you left off.** Ended sessions stay for 24 hours, with the command that resumes them.
 - **Watch Claude's limits.** If you want, see how much of the 5-hour and 7-day ones you have used, and of your
   usage credits.
