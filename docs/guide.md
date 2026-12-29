@@ -202,8 +202,8 @@ A dashboard that lies is worse than no dashboard, so:
   `/reload-plugins` in it.
 - **The app says that it needs a newer version of the plugin.** [Update both](../README.md#update).
 - **A click only opens the terminal, not its tab.** macOS asks once whether Ambertile may control iTerm, Terminal or Ghostty.
-  Allow it in System Settings > Privacy & Security > Automation. Ghostty needs to be 1.4 or later. In other
-  terminals the tab can't be selected.
+  Allow it in System Settings > Privacy & Security > Automation. Ghostty needs to be 1.4 or later, without
+  `macos-applescript = false` in its config. In other terminals the tab can't be selected.
 - **There are no notifications.** Allow them in System Settings > Notifications > Ambertile, and see that a Focus isn't on.
 - **The icon isn't there.** macOS hides some when the menu bar is full. Open the app again, and its window shows.
 - **Claude Code's status line is empty.** `~/.claude/ambertile-usage` was deleted while Claude's limits were on. In the app's

@@ -400,6 +400,8 @@ both at once.
   would stop the whole app. The time limit is 30 seconds, as macOS asks the user for permission meanwhile.
 - **A Ghostty tab is found by its terminal's device,** which AppleScript only gives since Ghostty 1.4. Older ones are just
   brought to the front: the folder or the title could be another tab's.
+- **A click undoes the zoom of a Ghostty split only if it hides the session.** Ghostty's `focus` did nothing for a hidden split, yet
+  gave no error, so the click went nowhere and the card said nothing.
 - **Going to a tab can be refused by macOS,** and then the card says where to allow it. "Its tab wasn't found" sent the user the
   wrong way.
 - **The bundle id is `com.roomelephant.ambertile`.** macOS keeps the app's settings and permissions under it,
