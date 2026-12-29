@@ -29,6 +29,8 @@ enum Opener {
             result = selectITermTab(tty: processes[own]?.tty ?? "")
         case "com.apple.Terminal":
             result = selectTerminalTab(tty: processes[own]?.tty ?? "")
+        case "com.mitchellh.ghostty":
+            result = selectGhosttyTab(tty: processes[own]?.tty ?? "")
         case "com.microsoft.VSCode":
             return openVSCodeWindow(session.cwd, bundle)
         case "com.anthropic.claudefordesktop":
@@ -148,6 +150,18 @@ enum Opener {
                         return "selected"
                     end if
                 end repeat
+            end repeat
+            """)
+    }
+
+    /// Needs Ghostty 1.4, as older ones don't tell a terminal's device.
+    private static func selectGhosttyTab(tty: String) -> String {
+        selectTab(of: "com.mitchellh.ghostty", tty: tty, """
+            repeat with t in terminals
+                if tty of t is device then
+                    focus t
+                    return "selected"
+                end if
             end repeat
             """)
     }

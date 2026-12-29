@@ -2,6 +2,11 @@
 
 What changes for you, newest first.
 
+## 0.2.3
+
+- Clicking a session in Ghostty now goes to its tab, or its split. It needs Ghostty 1.4 or later. Update the app:
+  `/ambertile:app`.
+
 ## 0.2.2
 
 - The plugin's author is now shown as Room Elephant.
