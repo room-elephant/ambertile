@@ -466,7 +466,7 @@ They were in an app of their own, ClaudeRings, with a second icon in the menu ba
 - **The history is there before anything shows it,** as a week that wasn't recorded can't be recovered. It is meant for telling later whether
   the plan fits. It keeps what was heard and not a total for each window, so that what to make of it can still be decided.
 - **The bridge writes the history, not the app,** which may be closed. It writes only what changed for the session, or every reply
-  would add a line.
+  would add a line. The session's file has what was last written, as a save can come without a line, and a line can fail.
 - **Within a window, the session that heard last counts, not the highest number.** When Anthropic reset the week's usage, it went
   from 99% to 1% with the same reset time, Thu 06:00. The idle sessions kept saving 99%, and the highest won.
 - **A reply is told by the session's API time, not by a changed number.** The numbers are often whole, so most replies leave them

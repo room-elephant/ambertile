@@ -195,6 +195,9 @@ flowchart LR
 - **The history is only written so far:** nothing reads it or shows it. A line has when the reply came (`at`) and each limit's
   percentage and reset time, for the 5-hour and the 7-day window. It says what one session heard, so with several at work a line can be
   a little lower than the one before. A window's last lines tell how much of it was used, as far as Claude Code on this Mac heard.
+- **A line with `unsure` may be about an older reply:** it is the first that the bridge saw of a session, whose last reply can be from long
+  before. The first line of a new session has it too, if it had no limits before its first reply.
+- **A reader of the history must skip a line it can't read,** as a full disk can cut one short, and expect the same line twice.
 - **The app deletes a session's file after 8 days without a save,** but never the history.
 - **Each session only knows the limits from its own last reply,** though they count for the whole account. The bridge saves
   them with when that reply came. The app takes the latest window, then within it the session that heard last, as a reset by

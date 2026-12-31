@@ -70,7 +70,8 @@ class BridgeTest(Base):
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"", b""))
         saved = self.saved()
         self.assertTrue(before <= saved.pop("heard") <= time.time())
-        self.assertEqual(saved, {**PAYLOAD["rate_limits"], "api_ms": 1380})
+        limits = PAYLOAD["rate_limits"]
+        self.assertEqual(saved, {**limits, "api_ms": 1380, "unsure": 1, "recorded": limits})
 
     def after(self, saved, api_ms, percentage=23.5):
         """What it saves over `saved`, for a session with this API time."""
@@ -140,6 +141,49 @@ class BridgeTest(Base):
         self.bridge({**PAYLOAD, "cost": None})
         self.assertEqual(self.history(), [])
 
+    def report(self, api_ms, percentage):
+        limits = {"seven_day": {"used_percentage": percentage, "resets_at": 1738857600}}
+        self.bridge({**PAYLOAD, "cost": {"total_api_duration_ms": api_ms}, "rate_limits": limits})
+        return [line["seven_day"]["used_percentage"] for line in self.history()]
+
+    def test_history_has_numbers_that_change_before_the_api_time(self):
+        self.report(1000, 40)
+        self.assertEqual(self.report(1000, 45), [40, 45])
+        self.assertEqual(self.report(2000, 45), [40, 45])
+
+    def test_history_has_numbers_that_were_saved_without_a_line(self):
+        self.report(1000, 40)
+        self.report(500, 45)  # an older save that finishes last, which is not news
+        self.assertEqual(self.report(2000, 45), [40, 45])
+
+    def test_history_says_when_the_reply_may_be_older(self):
+        self.report(1000, 30)  # the first the bridge sees of a session that had replies before
+        self.report(2000, 31)
+        self.assertEqual([line.get("unsure") for line in self.history()], [1, None])
+
+    def test_history_is_sure_of_a_session_seen_from_its_start(self):
+        self.report(0, 30)
+        self.report(1000, 30)
+        self.assertEqual([line.get("unsure") for line in self.history()], [None])
+
+    def test_a_line_that_was_not_written_is_tried_again(self):
+        path = os.path.join(self.data, "history.jsonl")
+        os.makedirs(path)
+        self.bridge(PAYLOAD)
+        heard = self.saved()["heard"] - 100
+        self.write("ambertile-usage/sessions/abc-123.json", json.dumps({**self.saved(), "heard": heard}))
+        os.rmdir(path)
+        self.bridge(PAYLOAD)
+        self.bridge(PAYLOAD)
+        self.assertEqual(self.history(), [{**PAYLOAD["rate_limits"], "at": heard, "unsure": 1}])
+
+    def test_a_line_cut_short_spoils_no_other(self):
+        self.write("ambertile-usage/history.jsonl", '{"at":17')
+        self.bridge(PAYLOAD)
+        first, second = self.read("ambertile-usage/history.jsonl").splitlines()
+        self.assertEqual(first, '{"at":17')
+        self.assertEqual(json.loads(second)["seven_day"], PAYLOAD["rate_limits"]["seven_day"])
+
     def test_history_keeps_every_line_of_sessions_that_save_at_once(self):
         running = []
         for number in range(20):
@@ -161,7 +205,7 @@ class BridgeTest(Base):
     def test_saves_one_window(self):
         limits = {"seven_day": PAYLOAD["rate_limits"]["seven_day"]}
         self.bridge({**PAYLOAD, "rate_limits": limits})
-        self.assertEqual(set(json.loads(self.read("ambertile-usage/sessions/abc-123.json"))), {"seven_day", "api_ms", "heard"})
+        self.assertEqual(set(json.loads(self.read("ambertile-usage/sessions/abc-123.json"))), {"seven_day", "api_ms", "heard", "unsure", "recorded"})
 
     def test_writes_nothing_without_usable_data(self):
         other = {"spend_limit": {"used_percentage": 5, "resets_at": 1740787200}}

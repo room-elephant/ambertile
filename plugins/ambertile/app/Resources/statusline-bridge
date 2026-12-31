@@ -85,23 +85,26 @@ sub save {
     # nothing. Only a reply adds to the session's API time, so that tells when it last heard. After /clear,
     # a new session has the numbers of the one before it and an API time of 0. Then "heard" is left out.
     my $file_name = "$dir/sessions/$id.json";
-    my $news;
+    my @windows = grep { $out{$_} } qw(five_hour seven_day);
+    my $is_new = !-e $file_name;
+    my $before = $is_new ? { api_ms => 0 } : eval {
+        open(my $old, '<', $file_name) or die;
+        local $/;
+        JSON::PP::decode_json(scalar <$old>);
+    };
+    $before = {} unless ref $before eq 'HASH';
+    my $changed = grep { !same($out{$_}, $before->{$_}) } @windows;
     my $total = ref $data->{cost} eq 'HASH' ? $data->{cost}{total_api_duration_ms} : undef;
     if (defined $total && !ref $total && $total =~ /\A\d+(?:\.\d+)?\z/) {
         my $api = $out{api_ms} = int $total;
-        my $before = -e $file_name ? eval {
-            open(my $old, '<', $file_name) or die;
-            local $/;
-            JSON::PP::decode_json(scalar <$old>);
-        } : { api_ms => 0 };
-        my $was = ref $before eq 'HASH' ? $before->{api_ms} : undef;
+        my $was = $before->{api_ms};
         if (defined $was && $api > $was) {
             $out{heard} = time;
-            my @windows = grep { $out{$_} } qw(five_hour seven_day);
-            $news = { at => $out{heard}, map { $_ => $out{$_} } @windows }
-                if grep { !same($out{$_}, $before->{$_}) } @windows;
+            # A session that was there before the bridge may have had this reply long ago.
+            $out{unsure} = 1 if $is_new;
         } elsif (defined $was && $api == $was && defined $before->{heard}) {
             $out{heard} = $before->{heard} + 0;
+            $out{unsure} = 1 if $before->{unsure} && !$changed;
         }
     }
 
@@ -110,14 +113,25 @@ sub save {
     mkdir "$dir/sessions";
     my $temp = "$dir/sessions/.$id.$$.tmp";
     open(my $file, '>', $temp) or return;
+
+    # Compared with what is in the history and not with the last save, as a save can come without a line. The line
+    # goes first: if this process is stopped in between, it is there twice and not missing.
+    my %recorded = ref $before->{recorded} eq 'HASH' ? %{ $before->{recorded} } : ();
+    if (defined $out{heard} && grep { !same($out{$_}, $recorded{$_}) } @windows) {
+        my %line = map { $_ => $out{$_} } @windows;
+        # The numbers can change before the API time does.
+        $line{at} = $changed ? time : $out{heard};
+        $line{unsure} = 1 if $out{unsure};
+        @recorded{@windows} = @out{@windows} if remember(\%line);
+    }
+    $out{recorded} = \%recorded if %recorded;
+
     my $ok = print {$file} JSON::PP->new->canonical->encode(\%out);
     $ok = close($file) && $ok;
-    $ok = $ok && rename($temp, $file_name);
-    unlink $temp unless $ok;
-    remember($news) if $ok && $news;
+    unlink $temp unless $ok && rename($temp, $file_name);
 }
 
-# Whether a reply left a limit as it was. The times of one window differ by some seconds.
+# Whether a limit is as it was. The times of one window differ by some seconds.
 sub same {
     my ($now, $before) = @_;
     return 0 unless ref $before eq 'HASH' && defined $before->{used_percentage} && defined $before->{resets_at};
@@ -126,11 +140,17 @@ sub same {
         && abs($now->{resets_at} - $before->{resets_at}) <= 60;
 }
 
-# The app deletes the files of old sessions, so this is all that is left of earlier windows. Sessions write
-# at once: a line goes to the end in a single write, so that none ends up inside another.
+# Adds a line to the history, and says whether all of it was written. The app deletes the files of old sessions,
+# so this is all that is left of earlier windows. Sessions write at once: a line goes to the end in a single write,
+# so that none ends up inside another.
 sub remember {
-    my ($news) = @_;
-    open(my $file, '>>', "$dir/history.jsonl") or return;
-    syswrite($file, JSON::PP->new->canonical->encode($news) . "\n");
-    close $file;
+    my ($line) = @_;
+    open(my $file, '+>>', "$dir/history.jsonl") or return 0;
+    my $text = JSON::PP->new->canonical->encode($line) . "\n";
+    # A full disk can cut a line short. The next one must not be glued to it.
+    if (sysseek($file, -1, 2) && sysread($file, my $end, 1)) {
+        $text = "\n$text" if $end ne "\n";
+    }
+    my $written = syswrite($file, $text);
+    return close($file) && defined $written && $written == length $text;
 }
