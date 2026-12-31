@@ -8,10 +8,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = Behind.shared
         let model = Model(), usage = Usage(claudeDir: { model.sessions.claudeDir }), awake = Awake(model.$sessions)
-        let dashboard = Dashboard(model, usage, awake)
-        let notices = Notices(model, usage, dashboard, .current()), settings = Settings(model, usage, awake, notices)
+        let history = HistoryWindow(usage)
+        let dashboard = Dashboard(model, usage, awake, history)
+        let notices = Notices(model, usage, dashboard, .current())
+        let settings = Settings(model, usage, awake, notices, history)
         NSApp.mainMenu = mainMenu(settings)
-        panel = Panel(model, usage, awake, dashboard, settings)
+        panel = Panel(model, usage, awake, dashboard, settings, history)
         self.dashboard = dashboard
     }
 

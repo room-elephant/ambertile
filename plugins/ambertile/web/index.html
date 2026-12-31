@@ -349,6 +349,9 @@
   .limit b { font-weight: 600; font-variant-numeric: tabular-nums; }
   #limits p { margin: 0; padding-left: 14px; font-size: 12px; line-height: 16px; color: var(--soft); }
   #limits .ends { font-weight: 600; color: var(--ink); }
+  #limits .more { display: block; min-height: 0; margin: 0 0 0 10px; padding: 0 4px; border: 0; border-radius: 4px; background: none;
+    color: var(--ink); font: 500 12px/16px var(--sans); cursor: default; }
+  #limits .more:hover { background: var(--fill); }
   .window .top { display: flex; align-items: center; flex-wrap: wrap; }
   .window .top h1 { flex: 1; }
   .window .top .sub { flex-basis: 100%; }
@@ -1341,9 +1344,16 @@
       return b;
     }
 
+    function historyButton() {
+      const b = el("button", "more", "History…");
+      b.type = "button";
+      b.addEventListener("click", function () { APP.postMessage({ history: true }); });
+      return b;
+    }
+
     /** The app passes the limits, or none if the user doesn't want them. */
     function usage(limits) {
-      const button = byId("usage-button");
+      const button = byId("usage-button"), focused = document.activeElement?.matches("#limits .more");
       button.hidden = !limits.length;
       button.setAttribute("aria-label", "Claude usage" + limits.map(function (limit, i) {
         return (i ? ", " : ": ") + limit.title + " " + limit.number + (limit.number === "–" ? "" : "%");
@@ -1357,9 +1367,11 @@
         const name = box("limit", el("i"), el("span", "", limit.title),
           el("b", "", limit.number + (limit.number === "–" ? "" : "%")));
         name.style.setProperty("--used", "var(--" + (limit.high ? "high" : limit.id) + ")");
-        return box("", name, ...(limit.runsOut ? [el("p", "ends", limit.runsOut)] : []), el("p", "", limit.resets));
+        return box("", name, ...(limit.runsOut ? [el("p", "ends", limit.runsOut)] : []), el("p", "", limit.resets),
+          ...(limit.history ? [historyButton()] : []));
       })));
       byId("usage").lastChild.id = "limits";
+      if (focused) byId("usage").querySelector(".more")?.focus();
       showUsage(!byId("usage").hidden && limits.length > 0);
     }
 

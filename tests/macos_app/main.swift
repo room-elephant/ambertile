@@ -86,6 +86,52 @@ check("no estimate that is past the reset once rounded", limit(99.5, resetsIn: 1
     && end(99.5, hoursLeft: 0.05) != nil)
 check("over the limit", limit(120).number == "100" && limit(120).runsOut == "Limit reached")
 
+// The history: `line` is a reading, some days after a week began
+let thursday = day(24, 6)
+@MainActor func line(_ days: Double, _ percentage: Double, week: Int = 0, unsure: Bool = false) -> String {
+    let start = thursday.timeIntervalSince1970 + Double(week) * 7 * 86_400
+    return "{\"at\":\(Int(start + days * 86_400)),\"seven_day\":{\"resets_at\":\(Int(start) + 7 * 86_400),\"used_percentage\":\(percentage)}\(unsure ? ",\"unsure\":1" : "")}"
+}
+@MainActor func weeks(_ lines: [String], after days: Double = 100) -> [Week] {
+    Week.all(Reading.parse(Data(lines.joined(separator: "\n").utf8)), now: thursday + days * 86_400, calendar: utc)
+}
+let english = Locale(identifier: "en_US")
+let usual = weeks([line(0.1, 4), line(1.5, 15), line(1.6, 13), line(6.9, 89), line(0.2, 2, week: 1)], after: 8.5)
+check("a week has what was added on each day", usual[0].days == [4, 11, 0, 0, 0, 0, 74] && usual[0].used == 89 && !usual[0].isHigh)
+check("its words", usual[0].about(now: now, calendar: utc, locale: english) == "89% used, 11% left when it reset."
+    && usual[0].dayName(0, calendar: utc, locale: english) == "Thu 24")
+check("no year in a week's name, also at New Year", plain(usual[0].name(calendar: utc, locale: english)).filter { !$0.isWhitespace } == "Sep24–Oct1"
+    && Week(start: utc.date(from: DateComponents(year: 2026, month: 12, day: 31))!, end: utc.date(from: DateComponents(year: 2027, month: 1, day: 7))!)
+        .name(calendar: utc, locale: english) == "Dec 31 – Jan 7")
+check("days to come have no number", usual[1].isNow && usual[1].days == [2, 0, nil, nil, nil, nil, nil])
+check("the last full week shows first", HistoryView.shown(usual, nil) == usual[0] && HistoryView.shown(usual, usual[1].id) == usual[1]
+    && HistoryView.shown([usual[1]], nil) == usual[1] && HistoryView.shown([], nil) == nil)
+let late = weeks([line(3.5, 40), line(4.5, 50), line(2.5, 9, week: 1)])
+check("a history that starts within a week doesn't guess its days", late[0].days == [nil, nil, nil, 0, 10, 0, 0] && late[0].used == 50
+    && late[0].about(now: now, calendar: utc, locale: english).contains("as far as it was recorded"))
+check("a later week that starts quietly is known", late[1].days == [0, 0, 9, 0, 0, 0, 0] && late[1].recordedFrom == nil)
+let full = weeks([line(0.1, 50), line(5.5, 100), line(5.6, 100)])[0]
+let begun = weeks([line(3.1, 10, unsure: true), line(3.2, 60), line(4.5, 65)])[0]
+check("nor takes an old number for the start of one", begun.days == [nil, nil, nil, 0, 5, 0, 0] && begun.used == 65)
+let early = [line(0.1, 0), line(4.5, 99), line(4.6, 40, unsure: true), line(5.1, 1), line(5.2, 30), line(5.201, 29), line(6.5, 60)]
+check("an early reset counts on from the new number", weeks(early)[0].days == [0, 0, 0, 0, 99, 30, 30] && weeks(early)[0].used == 99
+    && weeks(early)[0].about(now: now, calendar: utc, locale: english).contains("Anthropic reset it early, Tue, Sep 29")
+    && weeks(early, after: 6.6)[0].used == 60)
+check("a session that says less is no early reset", weeks([line(0.1, 0), line(1.1, 48), line(1.2, 47), line(1.3, 48), line(2.1, 20), line(2.2, 50)])[0].days
+    == [0, 48, 2, 0, 0, 0, 0])
+check("a clock set back just after a day began is no crash", weeks([line(0.1, 4), line(2.0002, 9)], after: 1.9999)[0].days == [4, 0, 5, nil, nil, nil, nil])
+check("the week that was clicked stays when its end moves by a second", HistoryView.shown(usual, usual[1].end + 1) == usual[1])
+check("when the limit was reached", full.isHigh && full.reachedAt == thursday + 5.5 * 86_400
+    && full.about(now: now, calendar: utc, locale: english).hasPrefix("Limit reached Tue, Sep 29"))
+check("the same window some seconds off is one week", weeks([line(0.1, 4), line(0.2, 5).replacingOccurrences(of: "\"resets_at\":", with: "\"resets_at\":1").replacingOccurrences(of: "\"resets_at\":11", with: "\"resets_at\":1")]).count == 1)
+check("lines that make no sense are left out", weeks(["{\"at\":17", "", "[]", line(0.1, -1), line(9, 5), line(-1, 5), line(0.1, 5, week: 30), "{\"at\":1790000000,\"seven_day\":{\"resets_at\":0,\"used_percentage\":3}}", line(0.1, 7)]).map(\.used) == [7])
+var lisbon = Calendar(identifier: .gregorian)
+lisbon.timeZone = TimeZone(identifier: "Europe/Lisbon")!
+let change = lisbon.date(from: DateComponents(year: 2027, month: 4, day: 1, hour: 0, minute: 30))!
+let spring = Week.all([Reading(at: change - 60, percentage: 5, resetsAt: change)], now: change + 60, calendar: lisbon)[0]
+check("a week in which the clock changes has seven days", (0..<7).map { spring.dayName($0, calendar: lisbon, locale: english) }
+    == ["Thu 25", "Fri 26", "Sat 27", "Sun 28", "Mon 29", "Tue 30", "Wed 31"])
+
 // The menu bar
 let chosen = UserDefaults(suiteName: "ambertile-tests")!
 chosen.removePersistentDomain(forName: "ambertile-tests")
@@ -352,6 +398,48 @@ Task { @MainActor in
     save("old.json", 99, daysOld: 8.1)
     await until("so does a higher one, and an old file goes", {
         usage.limits[0].number == "43" && !FileManager.default.fileExists(atPath: sessions.appending(path: "old.json").path) })
+    let past = home.appending(path: ".claude/ambertile-usage/history.jsonl"), aWeek = 7 * 86_400.0
+    @MainActor func remember(_ endings: [Double]) {
+        try! Data(endings.map { "{\"at\":\($0 - aWeek + 60),\"seven_day\":{\"resets_at\":\($0),\"used_percentage\":5}}\n" }.joined().utf8).write(to: past)
+        save("a.json", Double.random(in: 1...40))
+    }
+    let soon = Date().timeIntervalSince1970 + 3600
+    check("no history yet", !usage.hasHistory)
+    remember([soon])
+    await until("one that began this week has nothing to compare", { usage.hasHistory && !usage.limits[1].hasHistory })
+    remember([soon - aWeek, soon])
+    await until("one with a full week shows the button", { usage.limits.map(\.hasHistory) == [false, true] })
+    let read = await usage.weeks()
+    check("and has both", read.map(\.isNow) == [false, true])
+    usage.deleteHistory()
+    let none = await usage.weeks()
+    check("deleted, it is gone, and so is the button", !usage.hasHistory && none.isEmpty && !usage.limits[1].hasHistory
+        && (try? Data(contentsOf: past))?.isEmpty == true)
+    let bridge = script.deletingLastPathComponent().appending(path: "statusline-bridge")
+    @MainActor func reply(_ api: Int, _ percentage: Int) {
+        let process = Process(), input = Pipe()
+        process.executableURL = bridge
+        process.environment = ["HOME": home.path]
+        process.standardInput = input
+        process.standardOutput = FileHandle.nullDevice
+        try! process.run()
+        input.fileHandleForWriting.write(Data("{\"session_id\":\"z\",\"cost\":{\"total_api_duration_ms\":\(api)},\"rate_limits\":{\"seven_day\":{\"used_percentage\":\(percentage),\"resets_at\":\(Int(soon))}}}".utf8))
+        try! input.fileHandleForWriting.close()
+        process.waitUntilExit()
+    }
+    @MainActor func heard() async -> [Double] {
+        try? await Task.sleep(nanoseconds: 300_000_000)      // the bridge saves in the background
+        return Reading.parse((try? Data(contentsOf: past)) ?? Data()).map(\.percentage)
+    }
+    reply(10, 7)
+    reply(20, 8)
+    let two = await heard()
+    usage.deleteHistory()
+    reply(20, 8)
+    let idle = await heard()
+    reply(30, 9)
+    let next = await heard()
+    check("an idle session doesn't bring it back, but the next number starts it", two == [7, 8] && idle.isEmpty && next == [9])
     try! Data(#"{"statusLine": {"type": "command", "command": "echo other"}}"#.utf8).write(to: settings)
     usage.check()
     check("another status line is noticed", usage.isOn && !usage.isConnected)

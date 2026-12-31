@@ -246,6 +246,7 @@ Around that:
 - **Only `Credits.swift` goes online,** only once the user turned it on, and only to the one address. Never save, print or renew
   Claude Code's login, and never read it with `run`, which writes to a file.
 - **Claude's limits are the app's alone.** The plugin never reads, saves or passes them on, and a browser doesn't show them.
+- **Only the user deletes the usage history.** A line that can't be read is skipped, never a reason to start again.
 - **The status line step must never delay or break the user's own,** and only the user connects it. Change nothing in Claude
   Code's `settings.json` but the text of `statusLine`.
 - **After changing the app's code,** run `tests/macos_app/test.sh`.

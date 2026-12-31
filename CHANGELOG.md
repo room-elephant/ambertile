@@ -2,6 +2,12 @@
 
 What changes for you, newest first.
 
+## 0.4.0
+
+- See how much of the 7-day limit you used in each week, and on each of its days. Click the circles, then "History…" under
+  the 7-day limit, which is there once a week has ended. You can also delete the history in Settings, under Menu bar. Update
+  the app: `/ambertile:app`.
+
 ## 0.3.0
 
 - With Claude's limits on, the app now keeps a history of how much you used, on your Mac only. Nothing shows it yet. Update
