@@ -1194,7 +1194,7 @@
       const focused = document.activeElement, focusedCard = focused && focused.closest("[data-id]");
 
       drawHeadline(groups);
-      pickColours([].concat(...Object.values(groups)).map(function (s) { return s.repo; }));
+      pickColours(Object.values(groups).flat().map(function (s) { return s.repo; }));
       const titles = new Map();
       SECTIONS.forEach(function (id) {
         groups[id].forEach(function (s) { titles.set(titleKey(s), (titles.get(titleKey(s)) || 0) + 1); });
@@ -1258,7 +1258,9 @@
       const ends = Array.from(main.children).filter(function (c) { return c.offsetHeight; })
         .map(function (c) { return c.offsetTop + c.offsetHeight + 12; });
       const now = Math.ceil(main.offsetTop + Math.max(0, ...ends));
-      if (now !== height) APP.postMessage({ height: height = now });
+      if (now === height) return;
+      height = now;
+      APP.postMessage({ height });
     }
 
     function drawAges() {

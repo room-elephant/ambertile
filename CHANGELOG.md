@@ -2,6 +2,10 @@
 
 What changes for you, newest first.
 
+## 0.4.1
+
+- Tidied up the page's code. Nothing changes for you.
+
 ## 0.4.0
 
 - See how much of the 7-day limit you used in each week, and on each of its days. Click the circles, then "History…" under
