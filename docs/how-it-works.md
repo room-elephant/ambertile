@@ -202,7 +202,10 @@ flowchart LR
   The session's next reply adds a line without it, even if the numbers are the same.
 - **A reader of the history must skip a line it can't read,** as a full disk can cut one short, and expect the same line twice.
 - **A week's use is the highest number heard in it,** and a day's is how much that went up during the day. In the week in which the history
-  starts, the days before and what was used until then aren't known. A week that Anthropic resets midway shows what it had reached before.
+  starts, the days before and what was used until then aren't known. When Anthropic resets a week midway, its days count on from the new number. The app takes it for one if the number is more than 5 points lower and the next one is low too.
+  Seen in a real history: a session said 47% when another had said 48% 50 minutes before, and then 48% again.
+- **"Delete…" empties the file and keeps it,** as each session knows by the file what it has written. In a new file, every open session writes
+  its last numbers again, also an idle one.
 - **The app deletes a session's file after 8 days without a save,** but the history only when the user does.
 - **Each session only knows the limits from its own last reply,** though they count for the whole account. The bridge saves
   them with when that reply came. The app takes the latest window, then within it the session that heard last, as a reset by

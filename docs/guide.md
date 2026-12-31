@@ -132,10 +132,11 @@ Settings, under Menu bar. It needs a Claude subscription that reports them.
 - **Click a week** to see how much you used on each of its days. A day starts at the hour of the reset too.
 - **A bar is red from 90%,** and the week says when the limit was reached.
 - **"In part"** is the week in which the history starts. What you used before that day isn't split into days.
+- **If Anthropic resets the limit early,** the days count on from there, and the week says when it was. A week that is over keeps the highest number.
 - **Use on the web or a phone** counts on the day of the next reply in Claude Code, and is missing if none came before the reset.
 
-"Usage history" in Settings, under Menu bar, opens it too. "Delete…" there removes it for good, and a new one starts with the next reply.
-It stays when you turn the limits off, but nothing is added meanwhile.
+"Usage history" in Settings, under Menu bar, opens it too. "Delete…" there removes it for good, and a new one starts as you use Claude.
+It stays when you turn the limits off, but nothing is added meanwhile: what you used then counts on the day you turn them on again.
 
 ### Usage credits
 

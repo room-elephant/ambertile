@@ -23,7 +23,7 @@ struct Observation: Equatable {
 
     /// Replies of sessions that work at once can arrive in another order than Anthropic counted them. So a number
     /// this little lower, this soon after, is a late reply and not a reset.
-    private static let late = (points: 5.0, seconds: 600.0)
+    static let late = (points: 5.0, seconds: 600.0)
 
     /// Limits count for the whole account, but a session only knows the values from its own last
     /// reply, and saves them again while idle. So the time of saving never decides: the latest window
@@ -282,9 +282,14 @@ final class Usage: ObservableObject {
         return await blocking { Week.all(Reading.parse((try? Data(contentsOf: history)) ?? Data()), now: Date()) }
     }
 
-    /// The bridge starts a new one with the next reply.
+    /// What to say while there is none.
+    var noHistory: String { "Nothing yet. " + (isOn ? "It starts as you use Claude." : "It starts once the limits are on.") }
+
+    /// Emptied and not removed: for a new file, every open session would write its last numbers again, however old.
     func deleteHistory() {
-        try? FileManager.default.removeItem(at: history)
+        let file = try? FileHandle(forWritingTo: history)
+        try? file?.truncate(atOffset: 0)
+        try? file?.close()
         check()
         load()
     }

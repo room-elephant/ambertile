@@ -6,6 +6,8 @@ struct Reading: Equatable, Sendable {
     let at: Date
     let percentage: Double
     let resetsAt: Date
+    /// It may be from a much older reply.
+    var isUnsure = false
 
     /// A line that can't be read is left out, as a full disk can cut one short.
     static func parse(_ data: Data) -> [Reading] {
@@ -15,7 +17,7 @@ struct Reading: Equatable, Sendable {
                   let resetsAt = Observation.number(entry["resets_at"]),
                   let percentage = Observation.number(entry["used_percentage"]), percentage >= 0 else { return nil }
             return Reading(at: Date(timeIntervalSince1970: at), percentage: min(percentage, 100),
-                           resetsAt: Date(timeIntervalSince1970: resetsAt))
+                           resetsAt: Date(timeIntervalSince1970: resetsAt), isUnsure: root["unsure"] != nil)
         }
     }
 }
@@ -23,14 +25,21 @@ struct Reading: Equatable, Sendable {
 /// One window of the 7-day limit.
 struct Week: Equatable, Sendable, Identifiable {
     let start, end: Date
-    /// The most that was heard. It only ever goes up, unless Anthropic resets it.
+    /// The most that was heard, or in the current week what counts now: Anthropic can reset it early.
     var used = 0.0
     /// How much was added on each of its days, or nil for one that is still to come or wasn't recorded.
     var days: [Double?] = Array(repeating: nil, count: 7)
     var reachedAt: Date?
+    /// The last time that Anthropic reset it before its end, and how much was used until then.
+    var early: Early?
     /// When the history starts, if that is on a later day of this week.
     var recordedFrom: Date?
     var isNow = false
+
+    struct Early: Equatable, Sendable {
+        let at: Date
+        let used: Double
+    }
 
     var id: Date { end }
     var isHigh: Bool { used >= Limit.high }
@@ -38,7 +47,9 @@ struct Week: Equatable, Sendable, Identifiable {
     static func all(_ readings: [Reading], now: Date, calendar: Calendar = .current) -> [Week] {
         let length = LimitWindow.sevenDay.length
         // A corrupt date would make a week that never was.
-        let sound = readings.filter { $0.resetsAt.timeIntervalSince(now) < 30 * 86_400 && $0.at >= $0.resetsAt - length - 60 && $0.at <= now + 60 }
+        let sound = readings.filter {
+            $0.resetsAt.timeIntervalSince(now) < 30 * 86_400 && $0.at >= $0.resetsAt - length - 60 && $0.at <= min(now, $0.resetsAt) + 60
+        }
         var groups: [[Reading]] = []
         for reading in sound.sorted(by: { $0.resetsAt < $1.resetsAt }) {
             // Claude Code's times for the same window differ by some seconds.
@@ -60,21 +71,35 @@ struct Week: Equatable, Sendable, Identifiable {
         let starts = (0..<7).map { calendar.date(byAdding: .day, value: $0 - 7, to: end)! }
         func day(_ date: Date) -> Int { max(starts.lastIndex { $0 <= date } ?? 0, 0) }
         var week = Week(start: starts[0], end: end, isNow: end > now)
-        let first = day(readings[0].at)
+        var rest = readings[...], level = 0.0
+        let sure = readings.firstIndex { !$0.isUnsure } ?? readings.count - 1, first = day(readings[sure].at)
         if isFirst, first > 0 {
             // What was used before it can't be told apart by day.
-            week.recordedFrom = readings[0].at
-            week.used = readings[0].percentage
+            week.recordedFrom = readings[sure].at
+            level = readings[...sure].map(\.percentage).max()!
+            rest = readings[(sure + 1)...]
         }
-        for n in (week.recordedFrom == nil ? 0 : first)...(week.isNow ? max(day(now), first) : 6) { week.days[n] = 0 }
-        for reading in readings {
-            // A lower one comes from a session that heard it later than another.
-            if reading.percentage > week.used {
-                week.days[day(reading.at)]! += reading.percentage - week.used
-                week.used = reading.percentage
+        week.used = level
+        // The clock can have been set back since the last reading.
+        let last = week.isNow ? max(day(now), day(readings.last!.at)) : 6
+        for n in (week.recordedFrom == nil ? 0 : first)...last { week.days[n] = 0 }
+        for (index, reading) in zip(rest.indices, rest) {
+            var added = reading.percentage - level
+            if added < 0 {
+                // A session can say a little less than another did, even much later. An early reset takes away more,
+                // and the next reading is low too.
+                func isLow(_ reading: Reading) -> Bool { level - reading.percentage > Observation.late.points }
+                guard !reading.isUnsure, isLow(reading), rest[(index + 1)...].first(where: { !$0.isUnsure }).map(isLow) ?? true
+                else { continue }
+                week.early = Early(at: reading.at, used: level)
+                added = reading.percentage
             }
-            if reading.percentage >= 100, week.reachedAt == nil { week.reachedAt = reading.at }
+            week.days[day(reading.at)]! += added
+            level = reading.percentage
+            week.used = max(week.used, level)
         }
+        week.reachedAt = readings.first { $0.percentage >= 100 }?.at
+        if week.isNow { week.used = level }
         return week
     }
 
@@ -99,6 +124,7 @@ struct Week: Equatable, Sendable, Identifiable {
             parts.append("\(Int(used))% used" + (isNow ? " so far." : recordedFrom != nil ? ", as far as it was recorded."
                 : ", \(100 - Int(used))% left when it reset."))
         }
+        if let early { parts.append("Anthropic reset it early, \(text(early.at)), at \(Int(early.used))%.") }
         if isNow { parts.append("Resets \(text(end)).") }
         if let recordedFrom { parts.append("Recorded from \(text(recordedFrom)).") }
         return parts.joined(separator: " ")
@@ -161,7 +187,7 @@ struct HistoryView: View {
                 }
                 Card { WeekDays(week: shown) }
             } else {
-                Text(weeks == nil ? "" : "Nothing yet. It starts with Claude’s next reply.")
+                Text(weeks == nil ? "" : usage.noHistory)
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 200)
             }
         }
@@ -169,12 +195,17 @@ struct HistoryView: View {
         .frame(width: 680)
         .fixedSize(horizontal: false, vertical: true)
         .background(Color(nsColor: .page))
-        .task(id: Stamp(limits: usage.limits, hasHistory: usage.hasHistory)) { weeks = await usage.weeks() }
+        .task(id: Stamp(limits: usage.limits, hasHistory: usage.hasHistory)) {
+            let read = await usage.weeks()
+            // Reading goes on when this is cancelled, and can end after a newer one.
+            if !Task.isCancelled { weeks = read }
+        }
     }
 
     /// The one that was clicked, or else the last full week, as this one has only begun.
     static func shown(_ weeks: [Week], _ picked: Date?) -> Week? {
-        weeks.first { $0.id == picked } ?? weeks.last { !$0.isNow } ?? weeks.last
+        // Its end can move by some seconds with a new reply.
+        weeks.first { week in picked.map { abs($0.timeIntervalSince(week.end)) <= 60 } ?? false } ?? weeks.last { !$0.isNow } ?? weeks.last
     }
 }
 
