@@ -181,6 +181,7 @@ flowchart LR
     cc["Claude Code"] -->|"its data, on stdin"| bridge["<b>statusline-bridge</b><br>the app's step"]
     bridge -->|"the same data"| own["your own status line"]
     bridge -->|"saves the limits"| saved[("ambertile-usage/<br>sessions/*.json")]
+    bridge -->|"adds a line when a reply changed them"| history[("ambertile-usage/<br>history.jsonl")]
     app["<b>macOS app</b>"] -->|"loads when macOS says it changed"| saved
     app -->|"passes it the limits"| page["<b>index.html</b>"]
     app -->|"runs it, when you turn this on or off"| connect["<b>statusline.py</b>"]
@@ -191,6 +192,14 @@ flowchart LR
 - **Claude Code reports the limits only to its status line,** as `rate_limits`, once a reply has arrived. It runs the
   status line for every session, and leaves a limit out once that has reset.
 - **The bridge saves in a process of its own,** then becomes the command you had. So it can't delay or break it.
+- **The history is only written so far:** nothing reads it or shows it. A line has when the numbers were heard (`at`) and each limit's
+  percentage and reset time, for the 5-hour and the 7-day window. It says what one session heard, so with several at work a line can be
+  a little lower than the one before. A window's last lines tell how much of it was used, as far as Claude Code on this Mac heard.
+- **A line with `unsure` may be about an older reply:** it is the first that the bridge saw of a session, whose last reply can be from long
+  before. The first line of a new session has it too, if it had no limits before its first reply.
+  The session's next reply adds a line without it, even if the numbers are the same.
+- **A reader of the history must skip a line it can't read,** as a full disk can cut one short, and expect the same line twice.
+- **The app deletes a session's file after 8 days without a save,** but never the history.
 - **Each session only knows the limits from its own last reply,** though they count for the whole account. The bridge saves
   them with when that reply came. The app takes the latest window, then within it the session that heard last, as a reset by
   Anthropic lowers the numbers and keeps the window's end. A slightly lower number soon after a higher one is only a late reply.

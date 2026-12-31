@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 # Claude Code runs this as its statusLine command, once usage is turned on in the app's Settings.
 #
-# It saves the 5-hour and 7-day limits for the menu bar app, then becomes the
+# It saves the 5-hour and 7-day limits for the menu bar app, and a history of them, then becomes the
 # status line command that was configured before, if there was one. Using exec means
 # that command's output, exit code and signals reach Claude Code directly. The save
 # runs in a child process, so it can neither delay nor break the status line.
@@ -85,19 +85,32 @@ sub save {
     # nothing. Only a reply adds to the session's API time, so that tells when it last heard. After /clear,
     # a new session has the numbers of the one before it and an API time of 0. Then "heard" is left out.
     my $file_name = "$dir/sessions/$id.json";
+    my @windows = grep { $out{$_} } qw(five_hour seven_day);
+    my $is_new = !-e $file_name;
+    my $before = $is_new ? { api_ms => 0 } : eval {
+        open(my $old, '<', $file_name) or die;
+        local $/;
+        JSON::PP::decode_json(scalar <$old>);
+    };
+    $before = {} unless ref $before eq 'HASH';
+    my $changed = grep { !same($out{$_}, $before->{$_}) } @windows;
     my $total = ref $data->{cost} eq 'HASH' ? $data->{cost}{total_api_duration_ms} : undef;
     if (defined $total && !ref $total && $total =~ /\A\d+(?:\.\d+)?\z/) {
         my $api = $out{api_ms} = int $total;
-        my $before = -e $file_name ? eval {
-            open(my $old, '<', $file_name) or die;
-            local $/;
-            JSON::PP::decode_json(scalar <$old>);
-        } : { api_ms => 0 };
-        my $was = ref $before eq 'HASH' ? $before->{api_ms} : undef;
+        my $was = $before->{api_ms};
         if (defined $was && $api > $was) {
-            $out{heard} = time;
+            $out{heard} = $out{at} = time;
+            # A session that was there before the bridge may have had this reply long ago.
+            $out{unsure} = 1 if $is_new;
         } elsif (defined $was && $api == $was && defined $before->{heard}) {
             $out{heard} = $before->{heard} + 0;
+            # The numbers can change before the API time does, so the history has a time of its own.
+            if ($changed) {
+                $out{at} = time;
+            } elsif (defined $before->{at}) {
+                $out{at} = $before->{at} + 0;
+                $out{unsure} = 1 if $before->{unsure};
+            }
         }
     }
 
@@ -106,7 +119,50 @@ sub save {
     mkdir "$dir/sessions";
     my $temp = "$dir/sessions/.$id.$$.tmp";
     open(my $file, '>', $temp) or return;
+
+    # Compared with what is in the history and not with the last save, as a save can come without a line. The line
+    # goes first: if this process is stopped in between, it is there twice and not missing.
+    # The user can delete the history. Every session then starts again with its current numbers, also if another one
+    # has made the new file already.
+    my $history = (stat "$dir/history.jsonl")[1];
+    my %recorded = ref $before->{recorded} eq 'HASH' ? %{ $before->{recorded} } : ();
+    %recorded = () unless defined $history && defined $recorded{file} && $recorded{file} eq $history;
+    my $is_news = grep { !same($out{$_}, $recorded{$_}) } @windows;
+    if (defined $out{at} && ($is_news || $recorded{unsure} && !$out{unsure})) {
+        my %line = map { $_ => $out{$_} } grep { exists $out{$_} } @windows, qw(at unsure);
+        if (remember(\%line)) {
+            delete $recorded{unsure};
+            @recorded{ grep { $_ ne 'at' } keys %line } = @line{ grep { $_ ne 'at' } keys %line };
+            $recorded{file} = (stat "$dir/history.jsonl")[1];
+        }
+    }
+    $out{recorded} = \%recorded if %recorded;
+
     my $ok = print {$file} JSON::PP->new->canonical->encode(\%out);
     $ok = close($file) && $ok;
     unlink $temp unless $ok && rename($temp, $file_name);
+}
+
+# Whether a limit is as it was. The times of one window differ by some seconds.
+sub same {
+    my ($now, $before) = @_;
+    return 0 unless ref $before eq 'HASH' && defined $before->{used_percentage} && defined $before->{resets_at};
+    # As text, since a fraction isn't always the same number once saved.
+    return "$now->{used_percentage}" eq "$before->{used_percentage}"
+        && abs($now->{resets_at} - $before->{resets_at}) <= 60;
+}
+
+# Adds a line to the history, and says whether all of it was written. The app deletes the files of old sessions,
+# so this is all that is left of earlier windows. Sessions write at once: a line goes to the end in a single write,
+# so that none ends up inside another.
+sub remember {
+    my ($line) = @_;
+    open(my $file, '+>>', "$dir/history.jsonl") or return 0;
+    my $text = JSON::PP->new->canonical->encode($line) . "\n";
+    # A full disk can cut a line short. The next one must not be glued to it.
+    if (sysseek($file, -1, 2) && sysread($file, my $end, 1)) {
+        $text = "\n$text" if $end ne "\n";
+    }
+    my $written = syswrite($file, $text);
+    return close($file) && defined $written && $written == length $text;
 }

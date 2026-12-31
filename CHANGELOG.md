@@ -2,6 +2,11 @@
 
 What changes for you, newest first.
 
+## 0.3.0
+
+- With Claude's limits on, the app now keeps a history of how much you used, on your Mac only. Nothing shows it yet. Update
+  the app: `/ambertile:app`.
+
 ## 0.2.3
 
 - Clicking a session in Ghostty now goes to its tab, or its split. It needs Ghostty 1.4 or later. Update the app:

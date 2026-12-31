@@ -147,6 +147,9 @@ in `~/.claude/settings.json` to a step of the app's, which saves the limits and 
 looks the same, and turning the setting off puts your command back. If you had no status line, Claude Code hides its hints below the
 prompt, such as `? for shortcuts`, while this is on.
 
+It also keeps a history of the limits in `~/.claude/ambertile-usage/history.jsonl`: the time, how much was used and when each limit
+resets, and nothing about your sessions. Nothing shows it yet. It stays on your Mac, and you can delete it at any time.
+
 Copies of `settings.json` from before the last five changes are in `~/.claude/ambertile-usage/backups`. They hold all that the file does, also a key if you keep one there. If you sync `settings.json`
 between computers, the status line stays empty where this isn't turned on too.
 
