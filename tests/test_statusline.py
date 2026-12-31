@@ -2,6 +2,7 @@
 """The macOS app's status line step and the script that connects it, in a temporary HOME."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,12 +25,22 @@ PAYLOAD = {
 
 class Base(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.home = temp.name
+        self.home = tempfile.mkdtemp()
+        self.addCleanup(self.remove_home)
         self.data = os.path.join(self.home, ".claude", "ambertile-usage")
         self.env = {**os.environ, "HOME": self.home, "PROBE": "a b\nc"}
         os.makedirs(os.path.join(self.home, ".claude"))
+
+    def remove_home(self):
+        # With a chained command the bridge can still be saving, which puts files in a folder being deleted.
+        deadline = time.time() + 5
+        while True:
+            try:
+                return shutil.rmtree(self.home)
+            except OSError:
+                if time.time() > deadline:
+                    raise
+                time.sleep(0.05)
 
     def write(self, name, text):
         path = os.path.join(self.home, ".claude", name)
@@ -72,7 +83,8 @@ class BridgeTest(Base):
         self.assertTrue(before <= saved["heard"] <= time.time())
         self.assertEqual(saved.pop("at"), saved.pop("heard"))
         limits = PAYLOAD["rate_limits"]
-        self.assertEqual(saved, {**limits, "api_ms": 1380, "unsure": 1, "recorded": {**limits, "unsure": 1}})
+        file = os.stat(os.path.join(self.data, "history.jsonl")).st_ino
+        self.assertEqual(saved, {**limits, "api_ms": 1380, "unsure": 1, "recorded": {**limits, "unsure": 1, "file": file}})
 
     def after(self, saved, api_ms, percentage=23.5):
         """What it saves over `saved`, for a session with this API time."""
@@ -203,6 +215,16 @@ class BridgeTest(Base):
         self.report(2000, 40)
         os.remove(os.path.join(self.data, "history.jsonl"))
         self.assertEqual(self.report(3000, 40), [40])
+
+    def test_every_session_starts_again_after_the_history_is_deleted(self):
+        other = {**PAYLOAD, "session_id": "other"}
+        self.bridge(other)
+        self.report(1000, 45)
+        path = os.path.join(self.data, "history.jsonl")
+        os.rename(path, path + ".old")  # a deleted one's number on disk could be given to the next file
+        self.bridge(other)
+        self.assertEqual(self.report(1000, 45), [41.2, 45])
+        self.assertEqual(self.report(1000, 45), [41.2, 45])
 
     def test_a_line_cut_short_spoils_no_other(self):
         self.write("ambertile-usage/history.jsonl", '{"at":17')

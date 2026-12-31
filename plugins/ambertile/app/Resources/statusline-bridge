@@ -122,14 +122,18 @@ sub save {
 
     # Compared with what is in the history and not with the last save, as a save can come without a line. The line
     # goes first: if this process is stopped in between, it is there twice and not missing.
-    # The user can delete the history, and it then starts again with the current numbers.
-    my %recorded = ref $before->{recorded} eq 'HASH' && -e "$dir/history.jsonl" ? %{ $before->{recorded} } : ();
+    # The user can delete the history. Every session then starts again with its current numbers, also if another one
+    # has made the new file already.
+    my $history = (stat "$dir/history.jsonl")[1];
+    my %recorded = ref $before->{recorded} eq 'HASH' ? %{ $before->{recorded} } : ();
+    %recorded = () unless defined $history && defined $recorded{file} && $recorded{file} eq $history;
     my $is_news = grep { !same($out{$_}, $recorded{$_}) } @windows;
     if (defined $out{at} && ($is_news || $recorded{unsure} && !$out{unsure})) {
         my %line = map { $_ => $out{$_} } grep { exists $out{$_} } @windows, qw(at unsure);
         if (remember(\%line)) {
             delete $recorded{unsure};
             @recorded{ grep { $_ ne 'at' } keys %line } = @line{ grep { $_ ne 'at' } keys %line };
+            $recorded{file} = (stat "$dir/history.jsonl")[1];
         }
     }
     $out{recorded} = \%recorded if %recorded;
