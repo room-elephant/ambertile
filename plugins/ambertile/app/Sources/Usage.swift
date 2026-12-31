@@ -329,7 +329,8 @@ final class Usage: ObservableObject {
 
     private func load() {
         guard isOn else { return }
-        let now = Date(), hasFullWeek = lookForHistory().contains { $0.resetsAt < now }
+        let now = Date()
+        let hasFullWeek = lookForHistory().contains { $0.resetsAt < now }
         let saved = Self.read(folder.appending(path: "sessions"), now: now)
         let known = credits.isOn ? [Limit(credits.reading, problem: credits.problem, now: now)] : []
         let next = known + LimitWindow.allCases.map { window in

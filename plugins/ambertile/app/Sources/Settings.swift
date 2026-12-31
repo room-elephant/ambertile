@@ -197,7 +197,7 @@ struct MenuBarSettings: View {
             Text(usage.hasHistory ? "How much you used in each 7-day window. It stays on this Mac." : usage.noHistory)
         }
         .alert("Delete the usage history?", isPresented: $deleting) {
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) { /* It only closes the question. */ }
             Button("Delete", role: .destructive) { usage.deleteHistory() }
         } message: {
             Text("You can’t get the past weeks back. A new history starts " + (usage.isOn ? "as you use Claude." : "once the limits are on again."))

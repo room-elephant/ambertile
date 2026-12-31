@@ -24,7 +24,8 @@ struct Reading: Equatable, Sendable {
 
 /// One window of the 7-day limit.
 struct Week: Equatable, Sendable, Identifiable {
-    let start, end: Date
+    let start: Date
+    let end: Date
     /// The most that was heard, or in the current week what counts now: Anthropic can reset it early.
     var used = 0.0
     /// How much was added on each of its days, or nil for one that is still to come or wasn't recorded.
@@ -71,8 +72,10 @@ struct Week: Equatable, Sendable, Identifiable {
         let starts = (0..<7).map { calendar.date(byAdding: .day, value: $0 - 7, to: end)! }
         func day(_ date: Date) -> Int { max(starts.lastIndex { $0 <= date } ?? 0, 0) }
         var week = Week(start: starts[0], end: end, isNow: end > now)
-        var rest = readings[...], level = 0.0
-        let sure = readings.firstIndex { !$0.isUnsure } ?? readings.count - 1, first = day(readings[sure].at)
+        var rest = readings[...]
+        var level = 0.0
+        let sure = readings.firstIndex { !$0.isUnsure } ?? readings.count - 1
+        let first = day(readings[sure].at)
         if isFirst, first > 0 {
             // What was used before it can't be told apart by day.
             week.recordedFrom = readings[sure].at
@@ -120,9 +123,12 @@ struct Week: Equatable, Sendable, Identifiable {
         var parts: [String] = []
         if let reachedAt {
             parts.append("Limit reached \(text(reachedAt)).")
+        } else if isNow {
+            parts.append("\(Int(used))% used so far.")
+        } else if recordedFrom != nil {
+            parts.append("\(Int(used))% used, as far as it was recorded.")
         } else {
-            parts.append("\(Int(used))% used" + (isNow ? " so far." : recordedFrom != nil ? ", as far as it was recorded."
-                : ", \(100 - Int(used))% left when it reset."))
+            parts.append("\(Int(used))% used, \(100 - Int(used))% left when it reset.")
         }
         if let early { parts.append("Anthropic reset it early, \(text(early.at)), at \(Int(early.used))%.") }
         if isNow { parts.append("Resets \(text(end)).") }
@@ -243,6 +249,11 @@ private struct WeekBars: View {
         }
     }
 
+    private func note(_ week: Week) -> String {
+        if week.isNow { return "so far" }
+        return week.recordedFrom == nil ? " " : "in part"
+    }
+
     private func bar(_ week: Week) -> some View {
         Button { pick(week) } label: {
             VStack(spacing: 0) {
@@ -255,7 +266,7 @@ private struct WeekBars: View {
                 .frame(width: 36, height: 130).clipShape(.rect(cornerRadius: 6))
                 .padding(.top, 4).padding(.bottom, 6)
                 Text(week.name()).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.8).frame(height: 16)
-                Text(week.isNow ? "so far" : week.recordedFrom != nil ? "in part" : " ").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(note(week)).font(.system(size: 11)).foregroundStyle(.secondary)
             }
             .padding(.vertical, 6).padding(.horizontal, 3)
             .frame(width: 94)
