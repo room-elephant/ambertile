@@ -2,7 +2,7 @@
 
 What changes for you, newest first.
 
-## 0.2.4
+## 0.3.0
 
 - With Claude's limits on, the app now keeps a history of how much you used, on your Mac only. Nothing shows it yet. Update
   the app: `/ambertile:app`.

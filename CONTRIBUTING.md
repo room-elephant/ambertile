@@ -10,6 +10,7 @@ Leave out anything private: the files in `~/.claude/ambertile-data` hold parts o
 2. Make it, with a test that fails without it. Only the page tests need an install.
 3. Run `python3 -m unittest discover tests` and, if you touched the app, `tests/macos_app/test.sh`.
 4. Raise `version` in `plugin.json`, as installs don't update without it, and add a line to the [changelog](CHANGELOG.md).
+   A new feature raises the middle number, anything else the last.
 
 `python3 tests/mock_dashboard.py` opens a dashboard with every kind of session on it, so you don't need real ones.
 
