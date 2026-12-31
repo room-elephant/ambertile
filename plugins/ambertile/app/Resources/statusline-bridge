@@ -99,12 +99,18 @@ sub save {
         my $api = $out{api_ms} = int $total;
         my $was = $before->{api_ms};
         if (defined $was && $api > $was) {
-            $out{heard} = time;
+            $out{heard} = $out{at} = time;
             # A session that was there before the bridge may have had this reply long ago.
             $out{unsure} = 1 if $is_new;
         } elsif (defined $was && $api == $was && defined $before->{heard}) {
             $out{heard} = $before->{heard} + 0;
-            $out{unsure} = 1 if $before->{unsure} && !$changed;
+            # The numbers can change before the API time does, so the history has a time of its own.
+            if ($changed) {
+                $out{at} = time;
+            } elsif (defined $before->{at}) {
+                $out{at} = $before->{at} + 0;
+                $out{unsure} = 1 if $before->{unsure};
+            }
         }
     }
 
@@ -116,13 +122,15 @@ sub save {
 
     # Compared with what is in the history and not with the last save, as a save can come without a line. The line
     # goes first: if this process is stopped in between, it is there twice and not missing.
-    my %recorded = ref $before->{recorded} eq 'HASH' ? %{ $before->{recorded} } : ();
-    if (defined $out{heard} && grep { !same($out{$_}, $recorded{$_}) } @windows) {
-        my %line = map { $_ => $out{$_} } @windows;
-        # The numbers can change before the API time does.
-        $line{at} = $changed ? time : $out{heard};
-        $line{unsure} = 1 if $out{unsure};
-        @recorded{@windows} = @out{@windows} if remember(\%line);
+    # The user can delete the history, and it then starts again with the current numbers.
+    my %recorded = ref $before->{recorded} eq 'HASH' && -e "$dir/history.jsonl" ? %{ $before->{recorded} } : ();
+    my $is_news = grep { !same($out{$_}, $recorded{$_}) } @windows;
+    if (defined $out{at} && ($is_news || $recorded{unsure} && !$out{unsure})) {
+        my %line = map { $_ => $out{$_} } grep { exists $out{$_} } @windows, qw(at unsure);
+        if (remember(\%line)) {
+            delete $recorded{unsure};
+            @recorded{ grep { $_ ne 'at' } keys %line } = @line{ grep { $_ ne 'at' } keys %line };
+        }
     }
     $out{recorded} = \%recorded if %recorded;
 

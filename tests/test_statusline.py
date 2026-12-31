@@ -69,9 +69,10 @@ class BridgeTest(Base):
         result = self.bridge(PAYLOAD)
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"", b""))
         saved = self.saved()
-        self.assertTrue(before <= saved.pop("heard") <= time.time())
+        self.assertTrue(before <= saved["heard"] <= time.time())
+        self.assertEqual(saved.pop("at"), saved.pop("heard"))
         limits = PAYLOAD["rate_limits"]
-        self.assertEqual(saved, {**limits, "api_ms": 1380, "unsure": 1, "recorded": limits})
+        self.assertEqual(saved, {**limits, "api_ms": 1380, "unsure": 1, "recorded": {**limits, "unsure": 1}})
 
     def after(self, saved, api_ms, percentage=23.5):
         """What it saves over `saved`, for a session with this API time."""
@@ -113,7 +114,7 @@ class BridgeTest(Base):
 
     def history(self):
         path = os.path.join(self.data, "history.jsonl")
-        if not os.path.exists(path):
+        if not os.path.isfile(path):
             return []
         with open(path) as file:
             return [json.loads(line) for line in file]
@@ -125,11 +126,12 @@ class BridgeTest(Base):
             return len(self.history())
         self.assertEqual(reply(10, 28.999999999999996), 1)
         self.assertEqual(reply(10, 28.999999999999996), 1)  # idle
-        self.assertEqual(reply(20, 28.999999999999996), 1)  # a reply that changed nothing
-        self.assertEqual(reply(30, 28.999999999999996, 1738857605), 1)  # the same window
-        self.assertEqual(reply(40, 30), 2)
-        self.assertEqual(reply(50, 30, 1738857600 + 7 * 86400), 3)
-        self.assertEqual(reply(60, 1, 1738857600 + 7 * 86400), 4)  # Anthropic reset it
+        self.assertEqual(reply(20, 28.999999999999996), 2)  # now it is sure
+        self.assertEqual(reply(30, 28.999999999999996), 2)  # a reply that changed nothing
+        self.assertEqual(reply(40, 28.999999999999996, 1738857605), 2)  # the same window
+        self.assertEqual(reply(50, 30), 3)
+        self.assertEqual(reply(60, 30, 1738857600 + 7 * 86400), 4)
+        self.assertEqual(reply(70, 1, 1738857600 + 7 * 86400), 5)  # Anthropic reset it
         last = self.history()[-1]
         self.assertGreater(last.pop("at"), time.time() - 60)
         self.assertEqual(last, {"five_hour": PAYLOAD["rate_limits"]["five_hour"],
@@ -170,12 +172,37 @@ class BridgeTest(Base):
         path = os.path.join(self.data, "history.jsonl")
         os.makedirs(path)
         self.bridge(PAYLOAD)
-        heard = self.saved()["heard"] - 100
-        self.write("ambertile-usage/sessions/abc-123.json", json.dumps({**self.saved(), "heard": heard}))
+        at = self.saved()["at"] - 100
+        self.write("ambertile-usage/sessions/abc-123.json", json.dumps({**self.saved(), "at": at}))
         os.rmdir(path)
         self.bridge(PAYLOAD)
         self.bridge(PAYLOAD)
-        self.assertEqual(self.history(), [{**PAYLOAD["rate_limits"], "at": heard, "unsure": 1}])
+        self.assertEqual(self.history(), [{**PAYLOAD["rate_limits"], "at": at, "unsure": 1}])
+
+    def test_a_late_line_has_the_time_of_its_own_numbers(self):
+        path = os.path.join(self.data, "history.jsonl")
+        self.report(1000, 40)
+        self.report(2000, 40)
+        long_ago = {**self.saved(), "heard": 1000, "at": 1000}
+        self.write("ambertile-usage/sessions/abc-123.json", json.dumps(long_ago))
+        os.remove(path)
+        os.makedirs(path)
+        self.report(2000, 45)  # changed before the API time did, and the line fails
+        os.rmdir(path)
+        self.assertEqual(self.report(2000, 45), [45])
+        self.assertGreater(self.history()[0]["at"], time.time() - 60)
+
+    def test_a_reply_with_the_same_numbers_makes_them_sure(self):
+        self.report(1000, 40)
+        self.report(2000, 40)
+        self.assertEqual(self.report(3000, 40), [40, 40])
+        self.assertEqual([line.get("unsure") for line in self.history()], [1, None])
+
+    def test_a_deleted_history_starts_with_the_current_numbers(self):
+        self.report(1000, 40)
+        self.report(2000, 40)
+        os.remove(os.path.join(self.data, "history.jsonl"))
+        self.assertEqual(self.report(3000, 40), [40])
 
     def test_a_line_cut_short_spoils_no_other(self):
         self.write("ambertile-usage/history.jsonl", '{"at":17')
@@ -205,7 +232,7 @@ class BridgeTest(Base):
     def test_saves_one_window(self):
         limits = {"seven_day": PAYLOAD["rate_limits"]["seven_day"]}
         self.bridge({**PAYLOAD, "rate_limits": limits})
-        self.assertEqual(set(json.loads(self.read("ambertile-usage/sessions/abc-123.json"))), {"seven_day", "api_ms", "heard", "unsure", "recorded"})
+        self.assertEqual(set(json.loads(self.read("ambertile-usage/sessions/abc-123.json"))), {"seven_day", "api_ms", "heard", "at", "unsure", "recorded"})
 
     def test_writes_nothing_without_usable_data(self):
         other = {"spend_limit": {"used_percentage": 5, "resets_at": 1740787200}}
