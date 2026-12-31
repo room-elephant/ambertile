@@ -110,6 +110,54 @@ class BridgeTest(Base):
                 self.bridge({**PAYLOAD, "cost": cost})
                 self.assertEqual(self.saved(), PAYLOAD["rate_limits"])
 
+    def history(self):
+        path = os.path.join(self.data, "history.jsonl")
+        if not os.path.exists(path):
+            return []
+        with open(path) as file:
+            return [json.loads(line) for line in file]
+
+    def test_history_gets_a_line_when_a_reply_changes_the_numbers(self):
+        def reply(api_ms, percentage, resets_at=1738857600):
+            limits = {**PAYLOAD["rate_limits"], "seven_day": {"used_percentage": percentage, "resets_at": resets_at}}
+            self.bridge({**PAYLOAD, "cost": {"total_api_duration_ms": api_ms}, "rate_limits": limits})
+            return len(self.history())
+        self.assertEqual(reply(10, 28.999999999999996), 1)
+        self.assertEqual(reply(10, 28.999999999999996), 1)  # idle
+        self.assertEqual(reply(20, 28.999999999999996), 1)  # a reply that changed nothing
+        self.assertEqual(reply(30, 28.999999999999996, 1738857605), 1)  # the same window
+        self.assertEqual(reply(40, 30), 2)
+        self.assertEqual(reply(50, 30, 1738857600 + 7 * 86400), 3)
+        self.assertEqual(reply(60, 1, 1738857600 + 7 * 86400), 4)  # Anthropic reset it
+        last = self.history()[-1]
+        self.assertGreater(last.pop("at"), time.time() - 60)
+        self.assertEqual(last, {"five_hour": PAYLOAD["rate_limits"]["five_hour"],
+                                "seven_day": {"used_percentage": 1, "resets_at": 1738857600 + 7 * 86400}})
+        self.assertEqual(os.stat(os.path.join(self.data, "history.jsonl")).st_mode & 0o777, 0o600)
+
+    def test_history_leaves_out_what_no_reply_said(self):
+        self.bridge({**PAYLOAD, "cost": {"total_api_duration_ms": 0}})  # after /clear
+        self.bridge({**PAYLOAD, "cost": None})
+        self.assertEqual(self.history(), [])
+
+    def test_history_keeps_every_line_of_sessions_that_save_at_once(self):
+        running = []
+        for number in range(20):
+            process = subprocess.Popen([BRIDGE], stdin=subprocess.PIPE, env=self.env)
+            running.append((process, json.dumps({**PAYLOAD, "session_id": f"s{number}"}).encode()))
+        for process, payload in running:
+            process.stdin.write(payload)
+            process.stdin.close()
+        for process, _ in running:
+            self.assertEqual(process.wait(timeout=10), 0)
+        self.assertEqual(len(self.history()), 20)
+
+    def test_a_history_that_cannot_be_written_changes_nothing_else(self):
+        os.makedirs(os.path.join(self.data, "history.jsonl"))
+        result = self.bridge(PAYLOAD)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"", b""))
+        self.assertEqual(self.sessions(), ["abc-123.json"])
+
     def test_saves_one_window(self):
         limits = {"seven_day": PAYLOAD["rate_limits"]["seven_day"]}
         self.bridge({**PAYLOAD, "rate_limits": limits})

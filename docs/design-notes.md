@@ -463,6 +463,10 @@ They were in an app of their own, ClaudeRings, with a second icon in the menu ba
 - **Turning them off puts back only the command,** as the user may have changed the padding meanwhile.
 - **The script says why it changed nothing with a status of its own.** Every failure was shown as "This needs Python 3.".
 - **When a value was saved never decides which counts.** An idle session saves its old values again with every refresh.
+- **The history is there before anything shows it,** as a week that wasn't recorded can't be recovered. It is meant for telling later whether
+  the plan fits. It keeps what was heard and not a total for each window, so that what to make of it can still be decided.
+- **The bridge writes the history, not the app,** which may be closed. It writes only what changed for the session, or every reply
+  would add a line.
 - **Within a window, the session that heard last counts, not the highest number.** When Anthropic reset the week's usage, it went
   from 99% to 1% with the same reset time, Thu 06:00. The idle sessions kept saving 99%, and the highest won.
 - **A reply is told by the session's API time, not by a changed number.** The numbers are often whole, so most replies leave them
