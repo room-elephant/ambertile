@@ -1111,6 +1111,25 @@ class TestPage(unittest.TestCase):
                     .map(c => +c.getAttribute("r"))""")
                 self.assertEqual(radii, [43.5, 34.5, 25.5])
 
+    def test_the_history_opens_from_the_limits(self):
+        for view in ("panel", "window"):
+            with self.subTest(view):
+                self.open_in_app(view, live=[session("idle")])
+                self.pass_limits(self.LIMITS)
+                self.page.locator("#usage-button").click()
+                expect(self.page.locator("#usage .more")).to_have_count(0)      # an older app, or no full week yet
+                limits = [self.LIMITS[0], dict(self.LIMITS[1], history=True)]
+                self.pass_limits(limits)
+                button = self.page.get_by_role("button", name="History…")
+                box, line = button.bounding_box(), self.page.locator("#limits p").last.bounding_box()
+                self.assertGreaterEqual(box["y"], line["y"] + line["height"])   # under it, and as high as a line
+                self.assertLessEqual(box["height"], 16)
+                button.click()
+                self.assertEqual(self.sent("history"), [True])
+                button.focus()
+                self.pass_limits(limits)
+                expect(button).to_be_focused()                                  # new numbers draw it again
+
     def test_the_panel_tells_its_height_when_the_limits_open(self):
         self.open_in_app("panel", live=[session("idle")])
         self.pass_limits(self.LIMITS)

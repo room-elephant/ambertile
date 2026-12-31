@@ -49,9 +49,11 @@ enum Rings {
 
     /// The same colours as on the page, with lighter ones for the dark theme. Never amber,
     /// which says that a session needs the user.
-    private static func colour(_ limit: Limit, _ dark: Bool) -> NSColor {
-        let rgb = if limit.isHigh { dark ? 0xff5a50 : 0xe0281e } else {
-            switch limit.window {
+    private static func colour(_ limit: Limit, _ dark: Bool) -> NSColor { colour(limit.window, high: limit.isHigh, dark) }
+
+    static func colour(_ window: LimitWindow?, high: Bool, _ dark: Bool) -> NSColor {
+        let rgb = if high { dark ? 0xff5a50 : 0xe0281e } else {
+            switch window {
             case .fiveHour: dark ? 0x3cc4d4 : 0x1597a5
             case .sevenDay: dark ? 0xab8cf2 : 0x8257cf
             case nil: dark ? 0xa6d65c : 0x6a9a1f

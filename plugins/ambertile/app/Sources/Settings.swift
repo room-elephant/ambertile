@@ -11,15 +11,17 @@ final class Settings: NSObject, NSWindowDelegate {
     private let usage: Usage
     private let awake: Awake
     private let notices: Notices
+    private let history: HistoryWindow
     private(set) var window: NSWindow?
 
     private var watching: AnyCancellable?
 
-    init(_ model: Model, _ usage: Usage, _ awake: Awake, _ notices: Notices) {
+    init(_ model: Model, _ usage: Usage, _ awake: Awake, _ notices: Notices, _ history: HistoryWindow) {
         self.model = model
         self.usage = usage
         self.awake = awake
         self.notices = notices
+        self.history = history
         super.init()
         // The menu bar has its own appearance, so the icon isn't affected.
         watching = model.$sessions.map(\.theme).removeDuplicates().sink { theme in
@@ -35,7 +37,7 @@ final class Settings: NSObject, NSWindowDelegate {
             tabs.canPropagateSelectedChildViewControllerTitle = false
             tabs.tabViewItems = [
                 Self.tab("General", "gearshape", GeneralSettings(model: model, awake: awake)),
-                Self.tab("Menu bar", "menubar.rectangle", MenuBarSettings(usage: usage)),
+                Self.tab("Menu bar", "menubar.rectangle", MenuBarSettings(usage: usage, history: history)),
                 Self.tab("Notifications", "bell", NoticeSettings(usage: usage, notices: notices)),
             ]
             let window = NSWindow(contentViewController: tabs)
@@ -142,9 +144,11 @@ struct GeneralSettings: View {
 /// What the menu bar shows, and whether the limits are read at all.
 struct MenuBarSettings: View {
     @ObservedObject var usage: Usage
+    let history: HistoryWindow
     @AppStorage(MenuBar.number) private var number = true
     /// What was just chosen, until the status line has changed.
     @State private var turning: Bool?
+    @State private var deleting = false
 
     var body: some View {
         Form {
@@ -168,6 +172,7 @@ struct MenuBarSettings: View {
                         Button("Connect Again") { turn(true) }
                     }
                 }
+                if usage.isOn || usage.hasHistory { historySetting }
                 ForEach(LimitWindow.allCases, id: \.self) {
                     CircleSetting(title: $0 == .fiveHour ? "Show the 5-hour limit" : "Show the 7-day limit", setting: $0.setting)
                 }
@@ -178,6 +183,25 @@ struct MenuBarSettings: View {
         // The status line can be changed anywhere.
         .onAppear { usage.check() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in usage.check() }
+    }
+
+    /// It stays when the limits are turned off, so it can be deleted then too.
+    private var historySetting: some View {
+        LabeledContent {
+            if usage.hasHistory {
+                Button("Show…") { history.open() }
+                Button("Delete…") { deleting = true }
+            }
+        } label: {
+            Text("Usage history")
+            Text(usage.hasHistory ? "How much you used in each 7-day window. It stays on this Mac." : "Nothing yet. It starts with Claude’s next reply.")
+        }
+        .alert("Delete the usage history?", isPresented: $deleting) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) { usage.deleteHistory() }
+        } message: {
+            Text("You can’t get the past weeks back. A new history starts with Claude’s next reply.")
+        }
     }
 
     private func turn(_ on: Bool) {

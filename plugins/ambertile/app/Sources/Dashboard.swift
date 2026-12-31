@@ -8,16 +8,18 @@ final class Dashboard: NSObject, NSWindowDelegate, NSToolbarDelegate, NSSearchFi
     private let model: Model
     private let usage: Usage
     private let awake: Awake
+    private let history: HistoryWindow
     private(set) var window: NSWindow?
     private(set) var page: Page?
     private let note = NSTextField(wrappingLabelWithString: "")
     private var searchItem: NSSearchToolbarItem?
     private var watching: Set<AnyCancellable> = []
 
-    init(_ model: Model, _ usage: Usage, _ awake: Awake) {
+    init(_ model: Model, _ usage: Usage, _ awake: Awake, _ history: HistoryWindow) {
         self.model = model
         self.usage = usage
         self.awake = awake
+        self.history = history
     }
 
     func open() {
@@ -27,7 +29,9 @@ final class Dashboard: NSObject, NSWindowDelegate, NSToolbarDelegate, NSSearchFi
     }
 
     func build() {
-        let page = Page(model, usage, awake, .window) { [weak self] in if $0["find"] != nil { self?.find(nil) } }
+        let page = Page(model, usage, awake, .window) { [weak self] in
+            if $0["find"] != nil { self?.find(nil) } else if $0["history"] != nil { self?.history.open() }
+        }
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 800),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)

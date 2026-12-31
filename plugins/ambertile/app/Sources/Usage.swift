@@ -59,7 +59,7 @@ struct Observation: Equatable {
         return found
     }
 
-    private static func number(_ value: Any?) -> Double? {
+    static func number(_ value: Any?) -> Double? {
         guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
               number.doubleValue.isFinite else { return nil }
         return number.doubleValue
@@ -81,6 +81,8 @@ struct Limit: Equatable {
     var resets = "No data yet"
     /// Only if it would be reached before it resets.
     var runsOut = ""
+    /// A week has ended since the history started, so there is something to compare.
+    var hasHistory = false
 
     var title: String { window?.title ?? "Usage credits" }
     /// Where UserDefaults keeps when the menu bar shows it.
@@ -125,7 +127,7 @@ struct Limit: Equatable {
     /// What the page draws.
     var forPage: [String: Any] {
         ["id": window?.rawValue ?? "usage_credits", "title": title, "number": number, "percentage": min(percentage ?? 0, 100),
-         "high": isHigh, "reset": hasReset, "resets": resets, "runsOut": runsOut]
+         "high": isHigh, "reset": hasReset, "resets": resets, "runsOut": runsOut, "history": hasHistory]
     }
 }
 
@@ -160,6 +162,7 @@ final class Usage: ObservableObject {
     @Published private(set) var isConnected = false
     /// Why the last change failed.
     @Published private(set) var problem = ""
+    @Published private(set) var hasHistory = false
 
     let credits: Credits
     private static let command = "~/.claude/ambertile-usage/statusline-bridge"
@@ -257,6 +260,33 @@ final class Usage: ObservableObject {
         let now = command == Self.command
             && FileManager.default.isExecutableFile(atPath: folder.appending(path: "statusline-bridge").path)
         if now != isConnected { isConnected = now }
+        lookForHistory()
+    }
+
+    // MARK: The history, which the bridge writes
+
+    private var history: URL { folder.appending(path: "history.jsonl") }
+
+    /// Its first lines are enough to tell when it started, as it grows with nearly every reply.
+    @discardableResult
+    private func lookForHistory() -> [Reading] {
+        let file = try? FileHandle(forReadingFrom: history)
+        defer { try? file?.close() }
+        let first = Reading.parse((try? file?.read(upToCount: 4096)) ?? Data())
+        if hasHistory == first.isEmpty { hasHistory = !first.isEmpty }
+        return first
+    }
+
+    func weeks() async -> [Week] {
+        let history = history
+        return await blocking { Week.all(Reading.parse((try? Data(contentsOf: history)) ?? Data()), now: Date()) }
+    }
+
+    /// The bridge starts a new one with the next reply.
+    func deleteHistory() {
+        try? FileManager.default.removeItem(at: history)
+        check()
+        load()
     }
 
     private func start() {
@@ -294,13 +324,16 @@ final class Usage: ObservableObject {
 
     private func load() {
         guard isOn else { return }
-        let now = Date(), saved = Self.read(folder.appending(path: "sessions"), now: now)
+        let now = Date(), hasFullWeek = lookForHistory().contains { $0.resetsAt < now }
+        let saved = Self.read(folder.appending(path: "sessions"), now: now)
         let known = credits.isOn ? [Limit(credits.reading, problem: credits.problem, now: now)] : []
         let next = known + LimitWindow.allCases.map { window in
             let seen = saved.compactMap { $0[window] }, key = "usage.seen.\(window.rawValue)"
             // Claude Code leaves a limit out once it has reset, so the files can't tell that from never.
             if !seen.isEmpty, !defaults.bool(forKey: key) { defaults.set(true, forKey: key) }
-            return Limit(window, Observation.merge(seen, now: now), seen: defaults.bool(forKey: key), now: now)
+            var limit = Limit(window, Observation.merge(seen, now: now), seen: defaults.bool(forKey: key), now: now)
+            limit.hasHistory = window == .sevenDay && hasFullWeek
+            return limit
         }
         if next != limits { limits = next }
     }

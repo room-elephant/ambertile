@@ -18,17 +18,20 @@ final class Panel: NSObject, NSWindowDelegate {
     private let usage: Usage
     private let dashboard: Dashboard
     private let settings: Settings
+    private let history: HistoryWindow
     private var height: CGFloat = 300
     /// Its left edge, from when it opened until it closes.
     private var left: CGFloat?
     private var closedAt = Date.distantPast
     private var watching: Set<AnyCancellable> = []
 
-    init(_ model: Model, _ usage: Usage, _ awake: Awake, _ dashboard: Dashboard, _ settings: Settings) {
+    init(_ model: Model, _ usage: Usage, _ awake: Awake, _ dashboard: Dashboard, _ settings: Settings,
+         _ history: HistoryWindow) {
         self.model = model
         self.usage = usage
         self.dashboard = dashboard
         self.settings = settings
+        self.history = history
         window = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: 300),
                           styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         super.init()
@@ -141,6 +144,9 @@ final class Panel: NSObject, NSWindowDelegate {
         } else if message["settings"] != nil {
             close()
             settings.open()
+        } else if message["history"] != nil {
+            close()
+            history.open()
         } else if message["close"] != nil {
             close()
         }

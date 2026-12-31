@@ -125,6 +125,18 @@ Settings, under Menu bar. It needs a Claude subscription that reports them.
 - **"–" means that there is no number yet.** They come with Claude's replies, so use on the web or a phone only shows after the
   next reply in Claude Code. A dimmed 0 means that the limit has reset since.
 
+### Usage history
+
+"History…" under the 7-day limit opens a window with a bar for each week, once one has ended. A week goes from one reset to the next.
+
+- **Click a week** to see how much you used on each of its days. A day starts at the hour of the reset too.
+- **A bar is red from 90%,** and the week says when the limit was reached.
+- **"In part"** is the week in which the history starts. What you used before that day isn't split into days.
+- **Use on the web or a phone** counts on the day of the next reply in Claude Code, and is missing if none came before the reset.
+
+"Usage history" in Settings, under Menu bar, opens it too. "Delete…" there removes it for good, and a new one starts with the next reply.
+It stays when you turn the limits off, but nothing is added meanwhile.
+
 ### Usage credits
 
 Usage credits, once called extra usage, pay for what you use beyond the limits. "Show your usage credits" in Settings, under Menu bar,
@@ -148,7 +160,7 @@ looks the same, and turning the setting off puts your command back. If you had n
 prompt, such as `? for shortcuts`, while this is on.
 
 It also keeps a history of the limits in `~/.claude/ambertile-usage/history.jsonl`: the time, how much was used and when each limit
-resets, and nothing about your sessions. Nothing shows it yet. It stays on your Mac, and you can delete it at any time.
+resets, and nothing about your sessions. It stays on your Mac, and you can [delete it](#usage-history) at any time.
 
 Copies of `settings.json` from before the last five changes are in `~/.claude/ambertile-usage/backups`. They hold all that the file does, also a key if you keep one there. If you sync `settings.json`
 between computers, the status line stays empty where this isn't turned on too.
